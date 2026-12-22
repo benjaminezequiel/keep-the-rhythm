@@ -9,6 +9,8 @@ const configDirectory = dirname(fileURLToPath(import.meta.url));
 export default defineConfig(
 	globalIgnores([
 		"node_modules",
+		// Test mock re-exports the real moment package, which Obsidian bundles at runtime.
+		"test/__mocks__/**",
 		"main.js",
 		"esbuild.config.js",
 		"eslint.config.mts",
@@ -25,4 +27,14 @@ export default defineConfig(
 		},
 	},
 	...obsidianmd.configs.recommended,
+	{
+		files: ["test/setup.ts"],
+		rules: { "obsidianmd/no-global-this": "off" },
+	},
+	{
+		// moment is a devDependency only so the Jest obsidian mock can re-export
+		// the real moment that Obsidian bundles at runtime; never imported by src/.
+		files: ["package.json"],
+		rules: { "depend/ban-dependencies": "off" },
+	},
 );

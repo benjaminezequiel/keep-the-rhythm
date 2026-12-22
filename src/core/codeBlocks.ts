@@ -4,10 +4,9 @@ import { parseSlotQuery } from "./codeBlockQuery";
 import { state } from "./pluginState";
 import { MarkdownPostProcessorContext } from "obsidian";
 import { parseQueryToJSEP } from "./codeBlockQuery";
-import { createRoot } from "react-dom/client";
 import React from "react";
 import { Heatmap } from "@/ui/components/Heatmap";
-import { MarkdownRenderChild } from "obsidian";
+import { mountCodeBlock } from "./codeBlockMount";
 
 ///////////// HEATMAP
 // Previously returned a new function for each code block, now directly processes the block through a unique function
@@ -25,28 +24,16 @@ export function createHeatmapCodeBlock(
 
 	if (!query?.options) return; // add log / error
 
-	const containerClass = `heatmap-codeblock ${query.options.center ? "center" : ""}`;
-	const container = el.createDiv(containerClass);
-	const root = createRoot(container);
-
-	root.render(
+	mountCodeBlock(
+		el,
+		ctx,
+		`heatmap-codeblock ${query.options.center ? "center" : ""}`,
 		React.createElement(Heatmap, {
 			heatmapConfig: query?.options,
 			preferredUnit: query.options.unit,
 			query: query?.filter ?? undefined,
 			isCodeBlock: true,
 		}),
-	);
-
-	ctx.addChild(
-		new (class extends MarkdownRenderChild {
-			constructor(containerEl: HTMLElement) {
-				super(containerEl);
-			}
-			onunload() {
-				root.unmount();
-			}
-		})(container),
 	);
 	return;
 }
@@ -56,7 +43,7 @@ export function createHeatmapCodeBlock(
 export function createSlotsCodeBlock(
 	source: string,
 	el: HTMLElement,
-	_ctx: MarkdownPostProcessorContext,
+	ctx: MarkdownPostProcessorContext,
 ): void {
 	if (!state.plugin.data || !state.plugin.data.settings) {
 		return; // add log / error
@@ -64,17 +51,15 @@ export function createSlotsCodeBlock(
 	const config = parseSlotQuery(source);
 	if (config.length === 0) return; // add log / error
 
-	const container = el.createDiv("slots-codeblock");
-	const root = createRoot(container);
-
-	root.render(
+	mountCodeBlock(
+		el,
+		ctx,
+		"slots-codeblock",
 		React.createElement(SlotWrapper, {
 			slots: config,
 			isCodeBlock: true,
 		}),
 	);
-
-	return;
 }
 
 ///////////////// ENTRIES
@@ -119,18 +104,18 @@ function parseSource(source: string): {
 export function createEntriesCodeBlock(
 	source: string,
 	el: HTMLElement,
-	_ctx: MarkdownPostProcessorContext,
+	ctx: MarkdownPostProcessorContext,
 ): void {
 	if (!state.plugin.data || !state.plugin.data.settings) {
 		return;
 	}
 
-	const container = el.createDiv("slots-codeblock");
-	const root = createRoot(container);
-
 	const { date, filters } = parseSource(source);
 
-	root.render(
+	mountCodeBlock(
+		el,
+		ctx,
+		"slots-codeblock",
 		React.createElement(Entries, {
 			date,
 			filters,

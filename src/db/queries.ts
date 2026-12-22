@@ -14,7 +14,11 @@ import { sumTimeEntries } from "@/utils/utils";
 import { DailyActivity } from "./types";
 import { moment as _moment, Notice, Vault } from "obsidian";
 import { getFileWordAndCharCount } from "@/utils/utils";
-import { getTrackedCounts, forgetFile } from "@/core/activityTracker";
+import {
+	getTrackedCounts,
+	forgetFile,
+	applyManualDelta,
+} from "@/core/activityTracker";
 import { getLanguageBasedWordCount } from "@/core/wordCounting";
 
 const moment = _moment as unknown as typeof _moment.default;
@@ -418,4 +422,13 @@ export async function addDeltaToActivity(
 				selectedEntry.changes.push(newEntry);
 			}
 		});
+	// Keep the in-memory cache in sync, or the next keystroke's flush
+	// overwrites this delta from the stale cached activity (1.2).
+	applyManualDelta(
+		dailyActivity.date,
+		dailyActivity.filePath,
+		currentTimeKey,
+		wordsDelta,
+		charsDelta,
+	);
 }

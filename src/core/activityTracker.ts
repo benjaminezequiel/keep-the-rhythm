@@ -90,6 +90,31 @@ export function invalidateActivity(
 	inFlight.delete(key);
 }
 
+/**
+ * Applies a manual delta to the cached activity, if one is tracked.
+ * `lastCounts` is intentionally untouched: a manual entry is not file
+ * content, so the next keystroke's delta must still be measured against
+ * the file's previous word/char counts.
+ */
+export function applyManualDelta(
+	date: string,
+	filePath: string,
+	timeKey: string,
+	wordsDelta: number,
+	charsDelta: number,
+) {
+	const cached = activities.get(keyFor(filePath, date));
+	if (!cached) return;
+	if (!cached.changes) cached.changes = [];
+	const existing = cached.changes.find((e) => e.timeKey === timeKey);
+	if (existing) {
+		existing.w += wordsDelta;
+		existing.c += charsDelta;
+	} else {
+		cached.changes.push({ timeKey, w: wordsDelta, c: charsDelta });
+	}
+}
+
 /** Called on day change and on unload. */
 export function invalidateAll() {
 	activities.clear();

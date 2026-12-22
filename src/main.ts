@@ -31,6 +31,10 @@ import {
 	insertCustomCodeBlock,
 } from "@/core/commands";
 import { CUSTOM_CODE_BLOCK_COMMANDS } from "@/core/codeBlockTemplates";
+import {
+	mergeDailyActivities,
+	mergeDaysWithCompletedGoal,
+} from "@/core/syncMerge";
 
 const moment = _moment as unknown as typeof _moment.default;
 
@@ -431,24 +435,20 @@ export default class KeepTheRhythm extends Plugin {
 				return;
 			}
 
-			for (const activity of newData.stats?.dailyActivity ?? []) {
-				let existingActivity;
-
-				if (activity.id) {
-					existingActivity = await getDB().dailyActivity.get(
-						activity.id,
-					);
-				}
-
-				if (
-					existingActivity &&
-					JSON.stringify(existingActivity) ===
-						JSON.stringify(activity)
-				) {
-					continue;
-				}
-
-				await getDB().dailyActivity.put(activity);
+			// Match by date + filePath, never by Dexie id (auto-incremented
+			// independently per device). Incoming ids are stripped.
+			const localRows = await getDB().dailyActivity.toArray();
+			const { upserts } = mergeDailyActivities(
+				localRows,
+				newData.stats?.dailyActivity ?? [],
+			);
+			for (const upsert of upserts) {
+				const existing = await getDB()
+					.dailyActivity.where("[date+filePath]")
+					.equals([upsert.date, upsert.filePath])
+					.first();
+				await getDB()
+					.dailyActivity.put({ ...upsert, id: existing?.id });
 			}
 
 			/** Assign new external settings*/
@@ -459,8 +459,19 @@ export default class KeepTheRhythm extends Plugin {
 				};
 			}
 
-			invalidateAll();
-			state.emit(EVENTS.REFRESH_EVERYTHING);
+			const prevDays = this.data.stats?.daysWithCompletedGoal ?? [];
+			const mergedDays = mergeDaysWithCompletedGoal(
+				prevDays,
+				newData.stats?.daysWithCompletedGoal,
+			);
+			if (this.data.stats) {
+				this.data.stats.daysWithCompletedGoal = mergedDays;
+			}
+
+			if (upserts.length > 0 || mergedDays.length !== prevDays.length) {
+				invalidateAll();
+				state.emit(EVENTS.REFRESH_EVERYTHING);
+			}
 		} catch (error) {
 			console.error("Error in onExternalSettingsChange:", error);
 		}
