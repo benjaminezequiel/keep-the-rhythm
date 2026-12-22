@@ -39,6 +39,8 @@ import {
 import { JsonWriter } from "@/core/jsonWriter";
 import { isRestorableBackup, sortBackupPaths } from "@/core/backupRestore";
 import { RestoreBackupModal } from "@/ui/modals/RestoreBackupModal";
+import { YearRecapModal } from "@/ui/modals/YearRecapModal";
+import { computeYearRecap } from "@/core/yearRecap";
 import { needsPreMigrationBackup, snapshotLoadedData } from "@/core/startupBackup";
 import { updateStreakDays } from "@/core/streak";
 import { planBackupPrune } from "@/core/backups";
@@ -349,6 +351,20 @@ export default class KeepTheRhythm extends Plugin {
 		return true;
 	}
 
+	/** Shows a recap of the current (plugin) year's writing stats and
+	 * returns it (the return value makes the flow testable in E2E,
+	 * where modal DOM is not observable). */
+	public async showYearRecap() {
+		const year = Number(state.today.slice(0, 4));
+		const rows = await getDB()
+			.dailyActivity.where("date")
+			.between(`${year}-01-01`, `${year}-12-31`)
+			.toArray();
+		const recap = computeYearRecap(rows, year);
+		new YearRecapModal(this.app, recap).open();
+		return recap;
+	}
+
 	public async openRestoreBackupModal(): Promise<void> {
 		new RestoreBackupModal(this.app, await this.listBackups(), (path) => {
 			void this.restoreFromBackup(path);
@@ -427,6 +443,14 @@ export default class KeepTheRhythm extends Plugin {
 			name: "Add manual entry",
 			callback: () => {
 				new ManualEntryModal(state.plugin.app).open();
+			},
+		});
+
+		this.addCommand({
+			id: "show-year-recap",
+			name: "Show year recap",
+			callback: () => {
+				void this.showYearRecap();
 			},
 		});
 
