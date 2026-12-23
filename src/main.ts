@@ -39,6 +39,7 @@ import {
 import { JsonWriter } from "@/core/jsonWriter";
 import { isRestorableBackup, sortBackupPaths } from "@/core/backupRestore";
 import { RestoreBackupModal } from "@/ui/modals/RestoreBackupModal";
+import { DeleteTodayModal } from "@/ui/modals/DeleteTodayModal";
 import { YearRecapModal } from "@/ui/modals/YearRecapModal";
 import { computeYearRecap } from "@/core/yearRecap";
 import { needsPreMigrationBackup, snapshotLoadedData } from "@/core/startupBackup";
@@ -365,6 +366,25 @@ export default class KeepTheRhythm extends Plugin {
 		return recap;
 	}
 
+	/** Removes every entry recorded today. Notes are not touched. */
+	public async deleteTodayEntries(): Promise<void> {
+		await events.flushNow();
+		await getDB().dailyActivity.where("date").equals(state.today).delete();
+		invalidateAll();
+		state.setCurrentActivity(null);
+		if (this.data.stats) {
+			this.data.stats.daysWithCompletedGoal = (
+				this.data.stats.daysWithCompletedGoal ?? []
+			).filter((day) => day !== state.today);
+			// Recounted from the notes the next time it is needed.
+			this.data.stats.wholeVaultWordCount = undefined;
+			this.data.stats.wholeVaultCharCount = undefined;
+		}
+		state.emit(EVENTS.REFRESH_EVERYTHING);
+		await this.saveDataToJSON();
+		new Notice("Ktr: Today's entries were deleted.");
+	}
+
 	public async openRestoreBackupModal(): Promise<void> {
 		new RestoreBackupModal(this.app, await this.listBackups(), (path) => {
 			void this.restoreFromBackup(path);
@@ -455,6 +475,16 @@ export default class KeepTheRhythm extends Plugin {
 		});
 
 		this.addCommand({
+			id: "delete-today-entries",
+			name: "Delete all entries for today",
+			callback: () => {
+				new DeleteTodayModal(this.app, () => {
+					void this.deleteTodayEntries();
+				}).open();
+			},
+		});
+
+		this.addCommand({
 			id: "check-ktr-streak",
 			name: "Check writing goal from previous days",
 			callback: () => {
@@ -491,11 +521,17 @@ export default class KeepTheRhythm extends Plugin {
 				void events.handleVaultModify(file);
 			}),
 		);
-		this.registerEvent(
-			this.app.vault.on("create", (file: TAbstractFile) => {
-				if (file instanceof TFile) void events.handleVaultCreate(file);
-			}),
-		);
+		// While a vault loads, Obsidian emits "create" for every existing
+		// file. Listening before the layout is ready would count the whole
+		// vault as words written today.
+		this.app.workspace.onLayoutReady(() => {
+			this.registerEvent(
+				this.app.vault.on("create", (file: TAbstractFile) => {
+					if (file instanceof TFile)
+						void events.handleVaultCreate(file);
+				}),
+			);
+		});
 		this.registerEvent(
 			this.app.vault.on("delete", (file: TAbstractFile) => {
 				if (file instanceof TFile) void events.handleFileDelete(file);
