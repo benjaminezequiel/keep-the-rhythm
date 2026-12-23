@@ -163,10 +163,9 @@ export const Heatmap = ({
 		[unit, weeksToShow, baseDate, query, minDateStr, maxDateStr, todayKey],
 	);
 
-	if (!heatmapData) {
-		return <div className="heatmap-loading">Loading heatmap...</div>; // Replace with spinner or skeleton
-	}
-
+	// Must stay above the loading early return below: hooks after a
+	// conditional return change the hook count between renders and
+	// crash React (#310) as soon as the query resolves.
 	const monthLabels = useMemo(() => {
 		const labels: { month: string; week: number }[] = [];
 		let lastMonth = -1;
@@ -196,6 +195,11 @@ export const Heatmap = ({
 		}
 		return labels;
 	}, [weeksToShow, baseDate, todayKey]);
+
+	if (!heatmapData) {
+		return <div className="heatmap-loading">Loading heatmap...</div>; // Replace with spinner or skeleton
+	}
+
 	const getMonthForWeek = (weekIndex: number) => {
 		let monthIndex = 0;
 		for (let index = 0; index < monthLabels.length; index++) {

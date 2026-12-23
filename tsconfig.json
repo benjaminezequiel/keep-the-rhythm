@@ -29,6 +29,7 @@
 		"scripts/**/*.js",
 		"jest.config.js",
 		"eslint.config.mts",
+		"e2e/**/*.ts",
 		"*.d.ts"
 	]
 }

@@ -422,7 +422,14 @@ export default class KeepTheRhythm extends Plugin {
 		);
 		this.registerEvent(
 			this.app.vault.on("modify", (file: TAbstractFile) => {
-				if (file instanceof TFile) void events.handleVaultModify(file);
+				if (!(file instanceof TFile)) return;
+				// An external edit to this plugin's own data.json (e.g. sync
+				// from another device) is a settings merge, not a note edit.
+				if (file.path === `${this.manifest.dir}/data.json`) {
+					void this.onExternalSettingsChange();
+					return;
+				}
+				void events.handleVaultModify(file);
 			}),
 		);
 		this.registerEvent(
@@ -497,7 +504,11 @@ export default class KeepTheRhythm extends Plugin {
 
 	// #endregion
 
+	private externalChangeInFlight = false;
+
 	async onExternalSettingsChange() {
+		if (this.externalChangeInFlight) return;
+		this.externalChangeInFlight = true;
 		try {
 			const newData = (await this.loadData()) as PluginData;
 
@@ -561,6 +572,8 @@ export default class KeepTheRhythm extends Plugin {
 			}
 		} catch (error) {
 			console.error("Error in onExternalSettingsChange:", error);
+		} finally {
+			this.externalChangeInFlight = false;
 		}
 	}
 

@@ -36,6 +36,22 @@ export default defineConfig(
 		rules: { "obsidianmd/no-nodejs-modules": "off" },
 	},
 	{
+		// E2E tests run in Node against a real Obsidian process; the
+		// obsidianmd rules for plugin runtime code do not apply here.
+		files: ["e2e/**/*.ts"],
+		rules: {
+			"obsidianmd/no-nodejs-modules": "off",
+			"obsidianmd/hardcoded-config-path": "off",
+			"obsidianmd/prefer-window-timers": "off",
+			// Tests drive Obsidian's untyped window.app API via evaluate().
+			"@typescript-eslint/no-unsafe-assignment": "off",
+			"@typescript-eslint/no-unsafe-call": "off",
+			"@typescript-eslint/no-unsafe-member-access": "off",
+			"@typescript-eslint/no-unsafe-return": "off",
+			"@typescript-eslint/no-explicit-any": "off",
+		},
+	},
+	{
 		// moment is a devDependency only so the Jest obsidian mock can re-export
 		// the real moment that Obsidian bundles at runtime; never imported by src/.
 		files: ["package.json"],

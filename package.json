@@ -20,6 +20,7 @@
 	"devDependencies": {
 		"@eslint/js": "^9.39.5",
 		"@jest/globals": "^30.4.1",
+		"@playwright/test": "^1.66.1",
 		"@types/jest": "^29.5.14",
 		"@types/node": "^26.2.0",
 		"@types/react": "^18.3.18",

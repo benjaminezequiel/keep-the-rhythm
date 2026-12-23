@@ -131,7 +131,11 @@ export async function handleVaultModify(file: TFile) {
 }
 
 /** Counts a newly created file against a zero baseline, so its initial
- * content is recorded instead of being absorbed as the baseline. */
+ * content is recorded instead of being absorbed as the baseline.
+ * Obsidian also emits `create` for pre-existing files when a vault is
+ * first indexed in a session; those already have a row for today, and
+ * must be treated like a modify instead, or their content would be
+ * counted a second time. */
 export async function handleVaultCreate(file: TFile) {
 	if (!file || file.extension !== "md" || isExcludedFile(file)) return;
 	checkDayChange();
@@ -140,7 +144,15 @@ export async function handleVaultCreate(file: TFile) {
 		content,
 		state.plugin.data.settings.enabledLanguages,
 	);
-	await applyCounts(file, { words, chars }, { words: 0, chars: 0 });
+	const alreadyTracked = await getDB()
+		.dailyActivity.where("[date+filePath]")
+		.equals([state.today, file.path])
+		.first();
+	await applyCounts(
+		file,
+		{ words, chars },
+		alreadyTracked ? undefined : { words: 0, chars: 0 },
+	);
 }
 
 /**
