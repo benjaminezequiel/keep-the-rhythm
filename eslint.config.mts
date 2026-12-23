@@ -32,6 +32,10 @@ export default defineConfig(
 		rules: { "obsidianmd/no-global-this": "off" },
 	},
 	{
+		files: ["test/benchmark.test.ts"],
+		rules: { "obsidianmd/no-nodejs-modules": "off" },
+	},
+	{
 		// moment is a devDependency only so the Jest obsidian mock can re-export
 		// the real moment that Obsidian bundles at runtime; never imported by src/.
 		files: ["package.json"],

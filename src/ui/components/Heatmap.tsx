@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import * as RadixTooltip from "@radix-ui/react-tooltip";
 import jsep from "jsep";
@@ -34,26 +34,33 @@ export const Heatmap = ({
 		setUnit(preferredUnit);
 	}, [preferredUnit]);
 
-	let startDate: Date | null = null;
-	let endDate: Date | null = null;
 	const weeksToShow = heatmapConfig.numberOfWeeks || 52;
-	const baseDate = heatmapConfig.startDate
-		? new Date(heatmapConfig.startDate)
-		: undefined;
+	// Stable identity: a fresh `new Date` on every render made baseDate a
+	// useLiveQuery dependency that changed constantly (2.3).
+	const baseDateKey = heatmapConfig.startDate;
+	const baseDate = useMemo(
+		() => (baseDateKey ? new Date(baseDateKey) : undefined),
+		[baseDateKey],
+	);
 
-	const heatmapData = useLiveQuery(async () => {
-		const requiredDates = new Set<string>();
-
+	// All cell dates computed once per (weeks, baseDate) instead of per render.
+	const cells = useMemo(() => {
+		const list: { week: number; day: number; dateStr: string }[] = [];
 		for (let week = 0; week < weeksToShow; week++) {
 			for (let day = 0; day < 7; day++) {
-				const date = getDateForCell(week, day, weeksToShow, baseDate);
-
-				requiredDates.add(formatDate(date));
-
-				if (!startDate || date < startDate) startDate = date;
-				if (!endDate || date > endDate) endDate = date;
+				list.push({
+					week,
+					day,
+					dateStr: formatDate(getDateForCell(week, day, weeksToShow, baseDate)),
+				});
 			}
 		}
+		return list;
+	}, [weeksToShow, baseDate]);
+	const minDateStr = cells[0]?.dateStr;
+	const maxDateStr = cells[cells.length - 1]?.dateStr;
+
+	const heatmapData = useLiveQuery(async () => {
 
 		let results: DailyActivity[] | null;
 		let filterFn: ((entry: DailyActivity) => boolean) | null = null;
@@ -77,24 +84,29 @@ export const Heatmap = ({
 					? rightValue.value
 					: undefined;
 			let value = typeof rawValue === "string" ? rawValue : undefined;
-			if (value !== undefined) {
+			if (value !== undefined && minDateStr && maxDateStr) {
 				value = value.startsWith("/") ? value.substring(1) : value;
+				// The [filePath+date] index stores date as a string, and a
+				// compound between() cannot constrain the date on the upper
+				// bound (any "prefix/..." < "prefix\uffff"), so range-filter
+				// the string dates after the prefix scan (2.3).
 				results = await getDB()
-					.dailyActivity.where("[filePath+date]")
-					.between(
-						[value, startDate],
-						[value + "\uffff", endDate],
-						true,
-						true,
+					.dailyActivity.where("filePath")
+					.between(value, value + "\uffff", true, true)
+					.filter(
+						(entry) =>
+							entry.date >= minDateStr && entry.date <= maxDateStr,
 					)
 					.toArray();
 			} else {
 				results = [];
 			}
 		} else if (query && filterFn) {
+			// Cells cover one contiguous date range: a single between
+			// instead of anyOf() over ~364 dates (2.3).
 			results = await getDB()
 				.dailyActivity.where("date")
-				.anyOf([...requiredDates])
+				.between(minDateStr, maxDateStr, true, true)
 				.filter((entry) => {
 					return filterFn(entry);
 				})
@@ -102,7 +114,7 @@ export const Heatmap = ({
 		} else {
 			results = await getDB()
 				.dailyActivity.where("date")
-				.anyOf([...requiredDates])
+				.between(minDateStr, maxDateStr, true, true)
 				.toArray();
 		}
 
@@ -115,14 +127,14 @@ export const Heatmap = ({
 		}
 
 		return dateMap;
-	}, [unit, weeksToShow, baseDate, query]);
+	}, [unit, weeksToShow, baseDate, query, minDateStr, maxDateStr]);
 
 	if (!heatmapData) {
 		return <div className="heatmap-loading">Loading heatmap...</div>; // Replace with spinner or skeleton
 	}
 
-	const getMonthLabels = () => {
-		const labels = [];
+	const monthLabels = useMemo(() => {
+		const labels: { month: string; week: number }[] = [];
 		let lastMonth = -1;
 
 		for (let week = 0; week < weeksToShow; week++) {
@@ -143,9 +155,7 @@ export const Heatmap = ({
 			}
 		}
 		return labels;
-	};
-
-	const monthLabels = getMonthLabels();
+	}, [weeksToShow, baseDate]);
 	const getMonthForWeek = (weekIndex: number) => {
 		let monthIndex = 0;
 		for (let index = 0; index < monthLabels.length; index++) {
@@ -239,23 +249,17 @@ export const Heatmap = ({
 											key={weekIndex}
 											className="heatmap-column"
 										>
-											{Array(7)
-												.fill(null)
-												.map((_, dayIndex) => {
-													const date = getDateForCell(
-														weekIndex,
-														dayIndex,
-														weeksToShow,
-														baseDate,
-													);
-													const dateStr =
-														formatDate(date);
+											{cells
+												.filter(
+													(c) => c.week === weekIndex,
+												)
+												.map((c) => {
 													const count =
-														heatmapData[dateStr] ??
+														heatmapData[c.dateStr] ??
 														0;
 													return (
 														<HeatmapCell
-															key={dateStr}
+															key={c.dateStr}
 															count={count}
 															unit={unit}
 															dimmed={
@@ -267,10 +271,10 @@ export const Heatmap = ({
 																		hoveredMonth) ||
 																(hoveredWeekday !==
 																	null &&
-																	dayIndex !==
+																	c.day !==
 																		hoveredWeekday)
 															}
-															date={dateStr}
+															date={c.dateStr}
 															squared={
 																!heatmapConfig.roundCells
 															}

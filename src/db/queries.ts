@@ -52,21 +52,55 @@ export async function getTotalValueByDate(
 	return value || 0;
 }
 
+// Past-date range totals are immutable while typing: cache them and only
+// invalidate on REFRESH_EVERYTHING (sync, deletes, renames, manual entries
+// for past dates all emit it). Ranges including today are never cached (2.1).
+const pastRangeCache = new Map<string, number>();
+
+export function clearPastRangeCache() {
+	pastRangeCache.clear();
+}
+state.on(EVENTS.REFRESH_EVERYTHING, clearPastRangeCache);
+
+async function sumRange(startDate: string, endDate: string, unit: Unit) {
+	const activities = await getDB()
+		.dailyActivity.where("date")
+		.between(startDate, endDate, true, true)
+		.toArray();
+	return activities.reduce(
+		(sum, activity) => sum + sumTimeEntries(activity, unit, true),
+		0,
+	);
+}
+
 export async function getTotalValueInDateRange(
 	startDate: string,
 	endDate: string,
 	unit: Unit,
 ) {
-	const activities = await getDB()
-		.dailyActivity.where("date")
-		.between(startDate, endDate, true, true)
-		.toArray();
-
-	const value = activities.reduce((sum, activity) => {
-		return sum + sumTimeEntries(activity, unit, true);
-	}, 0);
-
-	return value;
+	// Ranges ending today change with every keystroke, but their past part
+	// is stable: cache [startDate, yesterday] and fetch today fresh (2.1).
+	if (endDate === state.today && startDate < state.today) {
+		const pastEnd = moment(state.today)
+			.subtract(1, "day")
+			.format("YYYY-MM-DD");
+		const cacheKey = `${startDate}|${pastEnd}|${unit}`;
+		let past = pastRangeCache.get(cacheKey);
+		if (past === undefined) {
+			past = await sumRange(startDate, pastEnd, unit);
+			pastRangeCache.set(cacheKey, past);
+		}
+		return past + (await getTotalValueByDate(state.today, unit));
+	}
+	if (endDate < state.today) {
+		const cacheKey = `${startDate}|${endDate}|${unit}`;
+		const cached = pastRangeCache.get(cacheKey);
+		if (cached !== undefined) return cached;
+		const value = await sumRange(startDate, endDate, unit);
+		pastRangeCache.set(cacheKey, value);
+		return value;
+	}
+	return sumRange(startDate, endDate, unit);
 }
 
 export async function getWordAndCharCountByTimeKey(date: string) {

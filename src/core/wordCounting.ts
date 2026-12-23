@@ -178,11 +178,27 @@ export function createRegex(langs: Language[]): RegExp {
 	return new RegExp(patterns.join("|"), "gu");
 }
 
+const regexCache = new Map<string, RegExp>();
+
+function getCachedRegex(langs: Language[]): RegExp {
+	// Language order does not change the pattern, so key on the sorted set.
+	const key = [...langs].sort().join(",");
+	let regex = regexCache.get(key);
+	if (!regex) {
+		regex = createRegex(langs);
+		if (regexCache.size > 32) regexCache.clear();
+		regexCache.set(key, regex);
+	}
+	// A global regex carries lastIndex state; getWordCount uses match(),
+	// which resets it, but reset defensively for any other caller.
+	regex.lastIndex = 0;
+	return regex;
+}
+
 export function getLanguageBasedWordCount(
 	text: string,
 	enabledLanguages: Language[],
 	options?: WordCountOptions,
 ) {
-	const regex: RegExp = createRegex(enabledLanguages);
-	return getWordCount(text, regex, options);
+	return getWordCount(text, getCachedRegex(enabledLanguages), options);
 }

@@ -31,6 +31,8 @@ export const Slot = ({
 	const [progressValue, setProgressValue] = useState<number>(0);
 	const [isLoading, setIsLoading] = useState<boolean>(false);
 
+	const fetchInFlight = useRef(false);
+	const fetchQueued = useRef(false);
 	const deleteButtonRef = useRef<HTMLButtonElement>(null);
 	const unitButtonRef = useRef<HTMLButtonElement>(null);
 	const typeButtonRef = useRef<HTMLButtonElement>(null);
@@ -116,6 +118,12 @@ export const Slot = ({
 	};
 
 	const updateData = async () => {
+		// Coalesce bursts: one fetch in flight, at most one queued (2.1).
+		if (fetchInFlight.current) {
+			fetchQueued.current = true;
+			return;
+		}
+		fetchInFlight.current = true;
 		if (
 			optionType == TargetCount.WHOLE_VAULT &&
 			(plugin.data.stats?.wholeVaultWordCount === undefined ||
@@ -135,6 +143,11 @@ export const Slot = ({
 			console.error(error);
 		} finally {
 			if (optionType == TargetCount.WHOLE_VAULT) setIsLoading(false);
+			fetchInFlight.current = false;
+			if (fetchQueued.current) {
+				fetchQueued.current = false;
+				void updateData();
+			}
 		}
 	};
 
@@ -142,13 +155,28 @@ export const Slot = ({
 		const handleRefresh = () => {
 			void updateData();
 		};
+		// Typing refreshes only today-dependent slots; pure past ranges and
+		// the whole-vault scan wait for REFRESH_EVERYTHING (2.1).
+		const dependsOnToday = (option: TargetCount) =>
+			![
+				TargetCount.LAST_WEEK,
+				TargetCount.LAST_MONTH,
+				TargetCount.LAST_YEAR,
+				TargetCount.WHOLE_VAULT,
+			].includes(option);
+		const handleTodayRefresh = () => {
+			if (dependsOnToday(optionType)) void updateData();
+		};
 		state.off(EVENTS.REFRESH_EVERYTHING, handleRefresh);
 		state.on(EVENTS.REFRESH_EVERYTHING, handleRefresh);
+		state.off(EVENTS.REFRESH_TODAY, handleTodayRefresh);
+		state.on(EVENTS.REFRESH_TODAY, handleTodayRefresh);
 
 		void updateData();
 
 		return () => {
 			state.off(EVENTS.REFRESH_EVERYTHING, handleRefresh);
+			state.off(EVENTS.REFRESH_TODAY, handleTodayRefresh);
 		};
 	}, [unitType, optionType, calcMode]);
 

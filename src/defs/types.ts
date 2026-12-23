@@ -143,6 +143,41 @@ export interface HeatmapConfig {
 		dark: ColorConfig;
 	};
 }
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Deep clone of DEFAULT_SETTINGS (plain JSON data only). */
+export function cloneDefaultSettings(): Settings {
+	return JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Settings;
+}
+
+/**
+ * Deep-merges saved settings over a fresh clone of DEFAULT_SETTINGS.
+ * Shallow merge used to drop nested defaults (e.g. heatmapConfig.intensityStops)
+ * for users whose data.json predates new nested settings, and the shared
+ * DEFAULT_SETTINGS reference let one plugin instance mutate the default.
+ * Arrays are replaced wholesale; unknown saved keys are kept.
+ */
+export function deepMergeSettings(saved: unknown): Settings {
+	const result: Record<string, unknown> = JSON.parse(
+		JSON.stringify(DEFAULT_SETTINGS),
+	) as Record<string, unknown>;
+
+	const merge = (target: Record<string, unknown>, source: unknown) => {
+		if (!isPlainObject(source)) return;
+		for (const [key, value] of Object.entries(source)) {
+			if (isPlainObject(value) && isPlainObject(target[key])) {
+				merge(target[key], value);
+			} else {
+				target[key] = value;
+			}
+		}
+	};
+	merge(result, saved);
+	return result as unknown as Settings;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
 	enabledLanguages: ["LATIN"],
 	dailyWritingGoal: 500,

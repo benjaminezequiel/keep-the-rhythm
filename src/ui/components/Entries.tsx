@@ -60,9 +60,15 @@ export const Entries = ({ date, filters }: EntriesProps) => {
 		handleRefresh();
 
 		state.on(EVENTS.REFRESH_EVERYTHING, handleRefresh);
+		// Typing only changes today's entries (2.1).
+		const handleTodayRefresh = () => {
+			if ((date ?? state.today) === state.today) handleRefresh();
+		};
+		state.on(EVENTS.REFRESH_TODAY, handleTodayRefresh);
 		return () => {
 			mounted.current = false;
 			state.off(EVENTS.REFRESH_EVERYTHING, handleRefresh);
+			state.off(EVENTS.REFRESH_TODAY, handleTodayRefresh);
 		};
 	}, [handleEntriesRefresh]);
 

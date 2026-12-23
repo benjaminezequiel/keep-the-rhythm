@@ -87,8 +87,8 @@ export async function handleEditorChange(
 		});
 	}
 
-	// WORKING ON UPDATING JUST TODAY!!!
-	state.emit(EVENTS.REFRESH_EVERYTHING);
+	// Typing only changes today: refresh today-dependent views only (2.1).
+	state.emit(EVENTS.REFRESH_TODAY);
 	scheduleFlush(activity);
 }
 
@@ -107,7 +107,7 @@ export async function handleFileOpen(file: TFile) {
 
 	const activity = await resolveActivity(file);
 	state.setCurrentActivity(activity);
-	state.emit(EVENTS.REFRESH_EVERYTHING);
+	state.emit(EVENTS.REFRESH_TODAY);
 }
 
 /**
@@ -149,7 +149,7 @@ async function flushChangesToDB(activity: DailyActivity) {
 		});
 
 	void checkStreak();
-	state.emit(EVENTS.REFRESH_EVERYTHING);
+	state.emit(EVENTS.REFRESH_TODAY);
 }
 
 function scheduleFlush(activity: DailyActivity) {

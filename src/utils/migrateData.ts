@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, PluginData } from "../defs/types";
+import { DEFAULT_SETTINGS, PluginData, cloneDefaultSettings } from "../defs/types";
 import { TimeEntry, DailyActivity } from "../db/types";
 
 export type OldFormat = {
@@ -34,7 +34,7 @@ export type OldFormat = {
 
 export function migrateDataFromOldFormat(oldData: OldFormat): PluginData {
   const newFormat: PluginData = {
-    settings: DEFAULT_SETTINGS,
+    settings: cloneDefaultSettings(),
     stats: {
       dailyActivity: [],
     },

@@ -33,3 +33,4 @@ backup-*
 keep-the-rhythm-*
 data copy.json
 data.json
+test/benchmark-results.txt

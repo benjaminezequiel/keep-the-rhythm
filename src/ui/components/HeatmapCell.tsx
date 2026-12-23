@@ -29,7 +29,7 @@ interface HeatmapCellProps {
 	squared?: boolean;
 }
 
-export const HeatmapCell = ({
+export const HeatmapCell = React.memo(function HeatmapCell({
 	intensity,
 	count,
 	unit,
@@ -37,7 +37,7 @@ export const HeatmapCell = ({
 	date,
 	mode,
 	squared,
-}: HeatmapCellProps) => {
+}: HeatmapCellProps) {
 	const handleClick = async (_event: React.MouseEvent<HTMLDivElement>) => {
 		if (!state.plugin.data.settings.heatmapNavigation) return;
 
@@ -129,4 +129,4 @@ export const HeatmapCell = ({
 			></div>
 		</Tooltip>
 	);
-};
+});

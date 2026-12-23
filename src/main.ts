@@ -9,7 +9,8 @@ import {
 
 import {
 	ColorConfig,
-	DEFAULT_SETTINGS,
+	deepMergeSettings,
+	cloneDefaultSettings,
 	STARTING_STATS,
 	PluginData,
 } from "@/defs/types";
@@ -43,7 +44,7 @@ const moment = _moment as unknown as typeof _moment.default;
 export default class KeepTheRhythm extends Plugin {
 	data: PluginData = {
 		schema: "0.2",
-		settings: DEFAULT_SETTINGS,
+		settings: cloneDefaultSettings(),
 		stats: {
 			dailyActivity: [],
 		},
@@ -66,21 +67,26 @@ export default class KeepTheRhythm extends Plugin {
 			checkDayChange(),
 		);
 
-		// todo: check if this is really necessary
-		void getDB().dailyActivity.clear(); // restarts DB to ensure data.json is the source of truth
-
 		/////////
 		const loadedData =
 			(await this.loadData()) as unknown as PluginData | null;
 
-		if (loadedData) {
-			// add setting to remove backups
-			try {
-				await this.backupDataToVaultFolder(loadedData);
-			} catch (err) {
-				console.error("KTR Error trying to create backup: ", err);
-			}
-		}
+		// Backups and staleness checks are file I/O not needed before the
+		// workspace is ready; deferring them keeps onload (and the first
+		// keystroke) off the critical path. Data loading itself stays in
+		// onload because early edits depend on it (2.4).
+		this.app.workspace.onLayoutReady(() => {
+			void (async () => {
+				if (loadedData) {
+					try {
+						await this.backupDataToVaultFolder(loadedData);
+					} catch (err) {
+						console.error("KTR Error trying to create backup: ", err);
+					}
+				}
+				await this.checkVaultCountStaleness();
+			})();
+		});
 
 		/** Data is only loaded into dexie if it's the correct schema */
 		if (
@@ -109,8 +115,6 @@ export default class KeepTheRhythm extends Plugin {
 		// #endregion
 
 		state.setToday();
-
-		void this.checkVaultCountStaleness();
 
 		// /** Set of utility functions that registers required objects and sets plugin state */
 
@@ -284,10 +288,7 @@ export default class KeepTheRhythm extends Plugin {
 
 	private async initializeDataFromJSON(loadedData: PluginData) {
 		if (loadedData.settings) {
-			this.data.settings = {
-				...DEFAULT_SETTINGS,
-				...loadedData.settings,
-			};
+			this.data.settings = deepMergeSettings(loadedData.settings);
 		}
 		if (loadedData.stats) {
 			this.data.stats = loadedData.stats;
@@ -448,10 +449,7 @@ export default class KeepTheRhythm extends Plugin {
 
 			/** Assign new external settings*/
 			if (this.data.settings !== newData.settings) {
-				this.data.settings = {
-					...DEFAULT_SETTINGS,
-					...newData.settings,
-				};
+				this.data.settings = deepMergeSettings(newData.settings);
 			}
 
 			const prevDays = this.data.stats?.daysWithCompletedGoal ?? [];
