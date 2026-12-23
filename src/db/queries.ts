@@ -275,7 +275,10 @@ async function recalculateWholeVaultCount(
 ): Promise<void> {
 	if (!state.plugin.data.stats) return;
 	// expensive! Concurrent callers share this one promise (1.6).
-	const files = vault.getMarkdownFiles();
+	const files = [
+		...vault.getMarkdownFiles(),
+		...vault.getFiles().filter((file) => file.extension === "canvas"),
+	];
 	const excludedPatterns = parseExcludedPatterns(
 		state.plugin.data.settings?.excludedPaths,
 	);
@@ -288,7 +291,11 @@ async function recalculateWholeVaultCount(
 			if (isPathExcluded(files[i].path, excludedPatterns)) continue;
 			const fileContent = await vault.cachedRead(files[i]);
 			const [fileWordCount, fileCharCount] =
-				await getFileWordAndCharCount(fileContent, enabledLanguages);
+				await getFileWordAndCharCount(
+					fileContent,
+					enabledLanguages,
+					files[i].extension,
+				);
 			wordSum += fileWordCount;
 			charSum += fileCharCount;
 			scanReadPaths.add(files[i].path);

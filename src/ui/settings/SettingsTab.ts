@@ -200,6 +200,23 @@ export class SettingsTab extends PluginSettingTab {
 			case "backupConfig.folderPath":
 				createBackupFolderPathSetting(setting, config);
 				return;
+			case "backupConfig.actions":
+				setting.addButton((btn) =>
+					btn
+						.setButtonText("Delete old backups")
+						.setDestructive()
+						.onClick(async () => {
+							await this.plugin.pruneBackups();
+						}),
+				);
+				setting.addButton((btn) =>
+					btn
+						.setButtonText("Restore a backup…")
+						.onClick(async () => {
+							await this.plugin.openRestoreBackupModal();
+						}),
+				);
+				return;
 		}
 	}
 }

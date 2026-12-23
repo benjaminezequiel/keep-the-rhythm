@@ -69,6 +69,46 @@
 	gap: 4px;
 }
 
+.slot__menu-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 99;
+}
+
+.slot__menu {
+	position: relative;
+	z-index: 100;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-top: 8px;
+	padding: 6px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-primary);
+}
+
+.slot__menu-title {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	padding: 4px 6px 2px;
+}
+
+.slot__menu-item {
+	text-align: left;
+	padding: 4px 6px;
+	border-radius: var(--radius-s);
+	cursor: pointer;
+
+	&:hover {
+		background: var(--background-modifier-hover);
+	}
+
+	&.is-active {
+		font-weight: var(--font-bold);
+	}
+}
+
 .slot__buttons {
 	display: flex;
 	width: 0;

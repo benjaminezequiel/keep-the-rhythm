@@ -22,6 +22,12 @@ import { getFileWordAndCharCount, sumTimeEntries } from "@/utils/utils";
 import { renameTrackedPath } from "./activityTracker";
 import { isPathExcluded, parseExcludedPatterns } from "./pathExclusion";
 
+/** Markdown is edited in the editor; canvas files only change through
+ * vault events, so they are tracked there but never in the editor. */
+function isTrackedFile(file: TFile): boolean {
+	return file.extension === "md" || file.extension === "canvas";
+}
+
 function isExcludedFile(file: TFile): boolean {
 	const patterns = parseExcludedPatterns(
 		state.plugin?.data?.settings?.excludedPaths,
@@ -120,12 +126,13 @@ async function applyCounts(
  * first sight of a file in this session the baseline is its current
  * content, so only subsequent changes are counted. */
 export async function handleVaultModify(file: TFile) {
-	if (!file || file.extension !== "md" || isExcludedFile(file)) return;
+	if (!file || !isTrackedFile(file) || isExcludedFile(file)) return;
 	checkDayChange();
 	const content = await state.plugin.app.vault.read(file);
 	const [words, chars] = await getFileWordAndCharCount(
 		content,
 		state.plugin.data.settings.enabledLanguages,
+		file.extension,
 	);
 	await applyCounts(file, { words, chars });
 }
@@ -137,12 +144,13 @@ export async function handleVaultModify(file: TFile) {
  * must be treated like a modify instead, or their content would be
  * counted a second time. */
 export async function handleVaultCreate(file: TFile) {
-	if (!file || file.extension !== "md" || isExcludedFile(file)) return;
+	if (!file || !isTrackedFile(file) || isExcludedFile(file)) return;
 	checkDayChange();
 	const content = await state.plugin.app.vault.read(file);
 	const [words, chars] = await getFileWordAndCharCount(
 		content,
 		state.plugin.data.settings.enabledLanguages,
+		file.extension,
 	);
 	const alreadyTracked = await getDB()
 		.dailyActivity.where("[date+filePath]")
@@ -163,7 +171,7 @@ export async function handleVaultCreate(file: TFile) {
  */
 
 export async function handleFileOpen(file: TFile) {
-	if (!file || file.extension !== "md" || isExcludedFile(file)) {
+	if (!file || !isTrackedFile(file) || isExcludedFile(file)) {
 		return;
 	}
 	checkDayChange();

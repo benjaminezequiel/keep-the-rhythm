@@ -1,8 +1,7 @@
 import { TFile } from "obsidian";
 import { DailyActivity } from "@/db/types";
 import { effectiveToday, state } from "@/core/pluginState";
-import { getExistingOrCreateNewEntry } from "@/utils/utils";
-import { getLanguageBasedWordCount } from "@/core/wordCounting";
+import { getExistingOrCreateNewEntry, getFileWordAndCharCount } from "@/utils/utils";
 
 export type Counts = { words: number; chars: number };
 
@@ -22,14 +21,12 @@ const keyFor = (filePath: string, date: string = state.today) =>
 
 export async function readCounts(file: TFile): Promise<Counts> {
 	const content = await state.plugin.app.vault.read(file);
-	return {
-		words: getLanguageBasedWordCount(
-			content,
-			state.plugin.data.settings.enabledLanguages,
-			state.plugin.data.settings,
-		),
-		chars: content.length,
-	};
+	const [words, chars] = await getFileWordAndCharCount(
+		content,
+		state.plugin.data.settings.enabledLanguages,
+		file.extension,
+	);
+	return { words, chars };
 }
 
 /**

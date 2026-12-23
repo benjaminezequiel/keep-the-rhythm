@@ -7,7 +7,8 @@ import { Language } from "../defs/types";
 import { getDB } from "../db/db";
 import { Unit } from "../defs/types";
 import { TFile } from "obsidian";
-import { getLanguageBasedWordCount } from "@/core/wordCounting";
+import { getCharCount, getLanguageBasedWordCount } from "@/core/wordCounting";
+import { extractCanvasText } from "@/core/canvasCounting";
 import { MarkdownView } from "obsidian";
 import { WorkspaceLeaf } from "obsidian";
 import { moment as _moment } from "obsidian";
@@ -142,7 +143,20 @@ export function sumTimeEntries(
 export async function getFileWordAndCharCount(
 	fileContent: string,
 	enabledLanguages: Language[],
-) {
+	extension?: string,
+): Promise<[number, number]> {
+	if (extension === "canvas") {
+		const text = extractCanvasText(fileContent);
+		if (text === null) return [0, 0];
+		return [
+			getLanguageBasedWordCount(
+				text,
+				enabledLanguages,
+				state.plugin.data.settings,
+			),
+			getCharCount(text, state.plugin.data.settings),
+		];
+	}
 	const wordCount = getLanguageBasedWordCount(
 		fileContent,
 		enabledLanguages,

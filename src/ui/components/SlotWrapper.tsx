@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import React from "react";
 import { CalculationType, SlotConfig, TargetCount, Unit } from "@/defs/types";
 import { Slot } from "./Slot";
+import { moveSlot } from "./slotOrder";
 import { state } from "@/core/pluginState";
 import { useEffect, useState, useRef } from "react";
 import { TransitionGroup, CSSTransition } from "react-transition-group";
@@ -13,6 +14,7 @@ interface SlotWrapperProps {
 }
 
 export const SlotWrapper = ({ slots, isCodeBlock }: SlotWrapperProps) => {
+	const [dragFrom, setDragFrom] = useState<number | null>(null);
 	const [slotsState, setSlotsState] = useState<
 		(SlotConfig & { uuid?: string })[] | undefined
 	>(() => slots?.map((slot) => ({ ...slot, uuid: uuidv4() })));
@@ -65,6 +67,27 @@ export const SlotWrapper = ({ slots, isCodeBlock }: SlotWrapperProps) => {
 		});
 	};
 
+	const handleDrop = (toIndex: number) => {
+		if (dragFrom === null || dragFrom === toIndex) {
+			setDragFrom(null);
+			return;
+		}
+		const reordered = moveSlot(
+			state.plugin.data.settings.sidebarConfig.slots,
+			dragFrom,
+			toIndex,
+		);
+		reordered.forEach((slot, i) => {
+			slot.index = i;
+		});
+		state.plugin.data.settings.sidebarConfig.slots = reordered;
+		void state.plugin.quietSave();
+		setSlotsState((prev) =>
+			prev ? moveSlot(prev, dragFrom, toIndex) : prev,
+		);
+		setDragFrom(null);
+	};
+
 	const handleAddClick = () => {
 		if (slotsState && slotsState?.length >= 10) {
 			new Notice("Maximum of 10 slots per view! (At least for now)");
@@ -114,7 +137,19 @@ export const SlotWrapper = ({ slots, isCodeBlock }: SlotWrapperProps) => {
 							unmountOnExit
 							nodeRef={nodeRef}
 						>
-							<div ref={nodeRef}>
+							<div
+								ref={nodeRef}
+								draggable={!isCodeBlock}
+								onDragStart={() => setDragFrom(i)}
+								onDragEnd={() => setDragFrom(null)}
+								onDragOver={(event) => {
+									if (!isCodeBlock) event.preventDefault();
+								}}
+								onDrop={(event) => {
+									event.preventDefault();
+									handleDrop(i);
+								}}
+							>
 								<Slot
 									index={i}
 									option={slot.option}

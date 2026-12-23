@@ -37,8 +37,11 @@ import {
 	mergeDaysWithCompletedGoal,
 } from "@/core/syncMerge";
 import { JsonWriter } from "@/core/jsonWriter";
+import { isRestorableBackup, sortBackupPaths } from "@/core/backupRestore";
+import { RestoreBackupModal } from "@/ui/modals/RestoreBackupModal";
 import { needsPreMigrationBackup, snapshotLoadedData } from "@/core/startupBackup";
 import { updateStreakDays } from "@/core/streak";
+import { planBackupPrune } from "@/core/backups";
 
 const moment = _moment as unknown as typeof _moment.default;
 
@@ -276,48 +279,80 @@ export default class KeepTheRhythm extends Plugin {
 	}
 
 	private async cleanOlderBackups(backupPaths: string[], maxBackups: number) {
-		// Sort backups by date (newest first)
-		const backupsWithDates = backupPaths
-			.map((fullPath) => {
-				const fileName = fullPath.split("/").pop();
-				if (!fileName) return null;
-
-				// Match: backup-YYYY-MM-DD(-optionalSchema).json
-				const match = fileName.match(
-					/^backup-(\d{4}-\d{2}-\d{2})(?:-[\w\d.]+)?\.json$/,
-				);
-				if (!match) return null;
-
-				const dateStr = match[1];
-				const fileDate = window.moment(dateStr, "YYYY-MM-DD", true);
-
-				if (!fileDate.isValid()) {
-					console.warn(
-						`Skipping file with invalid date: ${fileName}`,
-					);
-					return null;
-				}
-
-				return { fullPath, fileName, fileDate };
-			})
-			.filter((item) => item !== null)
-			.sort((a, b) => b.fileDate.valueOf() - a.fileDate.valueOf());
-
-		// Keep only the most recent maxBackups, delete the rest
-		for (let i = maxBackups; i < backupsWithDates.length; i++) {
-			const backup = backupsWithDates[i];
-			if (!backup) continue;
-
-			const fileExists = await this.app.vault.adapter.exists(
-				backup.fullPath,
-			);
-			if (!fileExists) {
-				console.warn(`File already missing: ${backup.fullPath}`);
+		for (const path of planBackupPrune(backupPaths, maxBackups)) {
+			if (!(await this.app.vault.adapter.exists(path))) {
+				console.warn(`File already missing: ${path}`);
 				continue;
 			}
-
-			await this.app.vault.adapter.remove(backup.fullPath);
+			await this.app.vault.adapter.remove(path);
 		}
+	}
+
+	/** Deletes backups beyond `backupConfig.maxNumberOfBackups` right
+	 * now, without waiting for the next backup to be written. */
+	public async pruneBackups(): Promise<number> {
+		const backupConfig = this.data.settings.backupConfig;
+		if (!backupConfig?.enabled) return 0;
+		const folderPath = backupConfig.folderPath || ".keep-the-rhythm";
+		if (!(await this.app.vault.adapter.exists(folderPath))) return 0;
+		const listing = await this.app.vault.adapter.list(folderPath);
+		const doomed = planBackupPrune(
+			listing.files,
+			backupConfig.maxNumberOfBackups || 3,
+		);
+		for (const path of doomed) {
+			await this.app.vault.adapter.remove(path);
+		}
+		if (doomed.length > 0) {
+			new Notice(
+				`KTR: Deleted ${doomed.length} old backup${doomed.length === 1 ? "" : "s"}.`,
+			);
+		}
+		return doomed.length;
+	}
+
+	/** Backup files in the configured folder, newest first. */
+	public async listBackups(): Promise<string[]> {
+		const folderPath =
+			this.data.settings.backupConfig?.folderPath || ".keep-the-rhythm";
+		if (!(await this.app.vault.adapter.exists(folderPath))) return [];
+		const listing = await this.app.vault.adapter.list(folderPath);
+		return sortBackupPaths(listing.files);
+	}
+
+	/** Replaces current data with a backup file. The current data is
+	 * backed up first, so a restore is reversible. Returns false when
+	 * the file cannot be read or is not a restorable backup. */
+	public async restoreFromBackup(path: string): Promise<boolean> {
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(await this.app.vault.adapter.read(path));
+		} catch {
+			new Notice("Ktr: Could not read that backup file.");
+			return false;
+		}
+		if (!isRestorableBackup(parsed)) {
+			new Notice("Ktr: That file is not a valid backup.");
+			return false;
+		}
+		try {
+			await this.backupDataToVaultFolder(this.data);
+		} catch (err) {
+			console.error("KTR Error backing up before restore: ", err);
+		}
+		this.data = parsed;
+		await initDatabase();
+		await this.initializeDataFromJSON(parsed);
+		await this.saveData(this.data);
+		state.emit(EVENTS.REFRESH_EVERYTHING);
+		new Notice("Ktr: Restore complete.");
+		return true;
+	}
+
+	public async openRestoreBackupModal(): Promise<void> {
+		new RestoreBackupModal(this.app, await this.listBackups(), (path) => {
+			void this.restoreFromBackup(path);
+		}).open();
 	}
 
 	private async migrateDataFromJSON(loadedData: unknown) {

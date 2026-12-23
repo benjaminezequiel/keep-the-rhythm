@@ -11,6 +11,7 @@ import { getSlotLabel, weekdaysNames } from "../texts";
 import { TargetCount, SlotConfig, Unit } from "@/defs/types";
 import { EVENTS, state } from "@/core/pluginState";
 import { dependsOnToday } from "./todayRefresh";
+import { slotShowsCalcType } from "./slotMenu";
 
 export const Slot = ({
 	index,
@@ -40,9 +41,8 @@ export const Slot = ({
 	const paramsRef = useRef({ unitType, optionType, calcMode });
 	paramsRef.current = { unitType, optionType, calcMode };
 	const deleteButtonRef = useRef<HTMLButtonElement>(null);
-	const unitButtonRef = useRef<HTMLButtonElement>(null);
-	const typeButtonRef = useRef<HTMLButtonElement>(null);
-	const calcButtonRef = useRef<HTMLButtonElement>(null);
+	const menuButtonRef = useRef<HTMLButtonElement>(null);
+	const [menuOpen, setMenuOpen] = useState<boolean>(false);
 
 	const TargetCounts = Object.values(TargetCount);
 	const plugin = state.plugin;
@@ -56,71 +56,40 @@ export const Slot = ({
 	};
 
 	/** SETUP BUTTON ICONS USING OBSIDIAN UTILITY */
-	if (calcButtonRef.current) {
-		const icon =
-			calcMode === CalculationType.TOTAL ? "chart-spline" : "sigma";
-		setIcon(calcButtonRef.current, icon);
-	}
-	if (unitButtonRef.current) {
-		setIcon(unitButtonRef.current, "case-sensitive");
-	}
-	if (typeButtonRef.current) {
-		setIcon(typeButtonRef.current, "list");
+	if (menuButtonRef.current) {
+		setIcon(menuButtonRef.current, "sliders-horizontal");
 	}
 	if (deleteButtonRef.current) {
 		setIcon(deleteButtonRef.current, "x");
 	}
 
-	if (calcButtonRef.current) {
-		const icon =
-			calcMode === CalculationType.TOTAL ? "chart-spline" : "sigma";
-		setIcon(calcButtonRef.current, icon);
-	}
+	const showCalcType = slotShowsCalcType(optionType);
 
-	const showCalcType =
-		optionType !== TargetCount.CURRENT_FILE &&
-		optionType !== TargetCount.CURRENT_DAY &&
-		optionType !== TargetCount.LAST_DAY &&
-		optionType !== TargetCount.WHOLE_VAULT &&
-		optionType !== TargetCount.CURRENT_STREAK;
-	// useEffect(() => {
-	// }, [calcMode, optionType]);
-
-	const toggleCalculation = () => {
-		const newCalc =
-			calcMode == CalculationType.TOTAL
-				? CalculationType.AVG
-				: CalculationType.TOTAL;
-
+	const setSlotOption = (newOption: TargetCount) => {
 		if (plugin?.data?.settings) {
-			plugin.data.settings.sidebarConfig.slots[index].calc = newCalc;
+			plugin.data.settings.sidebarConfig.slots[index].option = newOption;
 			void plugin.quietSave();
 		}
-
-		setCalcType(newCalc);
+		setOptionType(newOption);
+		setMenuOpen(false);
 	};
 
-	const toggleUnit = () => {
-		const newUnit: Unit = unitType === Unit.WORD ? Unit.CHAR : Unit.WORD;
-
+	const setSlotUnit = (newUnit: Unit) => {
 		if (plugin?.data?.settings) {
 			plugin.data.settings.sidebarConfig.slots[index].unit = newUnit;
 			void plugin.quietSave();
 		}
 		setUnitType(newUnit);
+		setMenuOpen(false);
 	};
 
-	const toggleSlotType = () => {
-		const currentIndex = TargetCounts.indexOf(optionType);
-		const nextIndex = (currentIndex + 1) % TargetCounts.length;
-		const newOption = TargetCounts[nextIndex];
-
-		if (plugin && plugin.data && plugin.data.settings) {
-			plugin.data.settings.sidebarConfig.slots[index].option = newOption;
+	const setSlotCalc = (newCalc: CalculationType) => {
+		if (plugin?.data?.settings) {
+			plugin.data.settings.sidebarConfig.slots[index].calc = newCalc;
 			void plugin.quietSave();
 		}
-
-		setOptionType(newOption);
+		setCalcType(newCalc);
+		setMenuOpen(false);
 	};
 
 	const updateData = async () => {
@@ -194,42 +163,16 @@ export const Slot = ({
 			<div id="customID" className="slot__header">
 				<div className="slot__label">{getSlotLabel(optionType)}</div>
 				{!isCodeBlock && (
+					<>
 					<div className="slot__buttons">
 						<RadixTooltip.Provider delayDuration={200}>
-							{showCalcType && (
-								<Tooltip
-									content={
-										calcMode === CalculationType.TOTAL
-											? "Show daily average"
-											: "Show total"
-									}
-								>
-									<button
-										className="KTR-min-button"
-										ref={calcButtonRef}
-										onClick={() => {
-											toggleCalculation();
-										}}
-									></button>
-								</Tooltip>
-							)}
-
-							<Tooltip content="Change Unit">
+							<Tooltip content="Slot settings">
 								<button
 									className="KTR-min-button"
-									ref={unitButtonRef}
-									onClick={() => {
-										toggleUnit();
-									}}
-								></button>
-							</Tooltip>
-							<Tooltip content="Change Type">
-								<button
-									className="KTR-min-button"
-									ref={typeButtonRef}
-									onClick={() => {
-										toggleSlotType();
-									}}
+									ref={menuButtonRef}
+									onClick={() => setMenuOpen((open) => !open)}
+									aria-haspopup="true"
+									aria-expanded={menuOpen}
 								></button>
 							</Tooltip>
 							<Tooltip content="Delete">
@@ -243,6 +186,70 @@ export const Slot = ({
 							</Tooltip>
 						</RadixTooltip.Provider>
 					</div>
+					{menuOpen && (
+						<>
+							<div
+								className="slot__menu-backdrop"
+								onClick={() => setMenuOpen(false)}
+							></div>
+							<div className="slot__menu" role="menu">
+								<div className="slot__menu-title">Type</div>
+								{TargetCounts.map((option) => (
+									<button
+										key={option}
+										role="menuitemradio"
+										aria-checked={optionType === option}
+										className={
+											"slot__menu-item" +
+											(optionType === option ? " is-active" : "")
+										}
+										onClick={() => setSlotOption(option)}
+									>
+										{getSlotLabel(option)}
+									</button>
+								))}
+								<div className="slot__menu-title">Unit</div>
+								{Object.values(Unit).map((unit) => (
+									<button
+										key={unit}
+										role="menuitemradio"
+										aria-checked={unitType === unit}
+										className={
+											"slot__menu-item" +
+											(unitType === unit ? " is-active" : "")
+										}
+										onClick={() => setSlotUnit(unit)}
+									>
+										{unit}
+									</button>
+								))}
+								{showCalcType && (
+									<>
+										<div className="slot__menu-title">
+											Calculation
+										</div>
+										{Object.values(CalculationType).map((calc) => (
+											<button
+												key={calc}
+												role="menuitemradio"
+												aria-checked={calcMode === calc}
+												className={
+													"slot__menu-item" +
+													(calcMode === calc ? " is-active" : "")
+												}
+												onClick={() => setSlotCalc(calc)}
+											>
+												{calc === CalculationType.TOTAL
+													? "Total"
+													: "Daily average"}
+											</button>
+										))}
+									</>
+								)}
+							</div>
+						</>
+					)}
+					</>
 				)}
 			</div>
 			{isLoading ? (

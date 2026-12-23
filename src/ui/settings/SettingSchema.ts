@@ -251,6 +251,14 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					placeholder: "3",
 					visibleWhen: { "backupConfig.enabled": true },
 				},
+				{
+					key: "backupConfig.actions",
+					type: "custom",
+					title: "Backup Actions",
+					description:
+						"Delete backups beyond the maximum right now, without waiting for the next automatic backup.",
+					visibleWhen: { "backupConfig.enabled": true },
+				},
 			],
 		},
 	],
