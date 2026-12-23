@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import * as RadixTooltip from "@radix-ui/react-tooltip";
 import jsep from "jsep";
 import { weekdaysNames, monthNames } from "../texts";
-import { getDateForCell, sumTimeEntries } from "@/utils/utils";
+import { getDateForCell, getDayIndex, sumTimeEntries } from "@/utils/utils";
 import { formatDate } from "@/utils/dateUtils";
 import { DailyActivity } from "@/db/types";
 import { Unit, HeatmapColorModes, HeatmapConfig } from "@/defs/types";
@@ -11,6 +11,7 @@ import { HeatmapCell } from "./HeatmapCell";
 import { Tooltip } from "./Tooltip";
 import { compileEvaluator } from "@/core/codeBlockQuery";
 import { getDB } from "@/db/db";
+import { state } from "@/core/pluginState";
 import { setIcon } from "obsidian";
 
 interface HeatmapProps {
@@ -18,6 +19,8 @@ interface HeatmapProps {
 	preferredUnit?: Unit;
 	query?: jsep.Expression;
 	isCodeBlock?: boolean;
+	/** When set, cell clicks report the date instead of opening the note. */
+	onCellClick?: (date: string) => void;
 }
 
 /** Fetches and aggregates the activities for the visible cell range. */
@@ -99,6 +102,7 @@ export const Heatmap = ({
 	preferredUnit = Unit.WORD,
 	query,
 	isCodeBlock,
+	onCellClick,
 }: HeatmapProps) => {
 	const [unit, setUnit] = useState<Unit>(preferredUnit);
 	const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
@@ -121,6 +125,14 @@ export const Heatmap = ({
 	// be a dependency: otherwise the memo freezes at the first render and
 	// the heatmap never rolls over at midnight (2.3 review).
 	const todayKey = formatDate(new Date());
+	// First day of the week in Monday indexing (Mon=0 … Sun=6), from the
+	// startOfTheWeek setting. With a START_DATE, day 0 is the base date
+	// itself, so the label row rotates to its weekday instead.
+	const weekStartMondayIndex =
+		state.plugin.data.settings?.startOfTheWeek === "SUNDAY" ? 6 : 0;
+	const labelOffset = baseDate
+		? getDayIndex(baseDate.getDay())
+		: weekStartMondayIndex;
 	// All cell dates computed once per (weeks, baseDate, today) instead of per render.
 	const cells = useMemo(() => {
 		const list: { week: number; day: number; dateStr: string }[] = [];
@@ -129,12 +141,20 @@ export const Heatmap = ({
 				list.push({
 					week,
 					day,
-					dateStr: formatDate(getDateForCell(week, day, weeksToShow, baseDate)),
+					dateStr: formatDate(
+						getDateForCell(
+							week,
+							day,
+							weeksToShow,
+							baseDate,
+							weekStartMondayIndex,
+						),
+					),
 				});
 			}
 		}
 		return list;
-	}, [weeksToShow, baseDate, todayKey]);
+	}, [weeksToShow, baseDate, todayKey, weekStartMondayIndex]);
 	const minDateStr = cells[0]?.dateStr;
 	const maxDateStr = cells[cells.length - 1]?.dateStr;
 
@@ -152,7 +172,13 @@ export const Heatmap = ({
 		let lastMonth = -1;
 
 		for (let week = 0; week < weeksToShow; week++) {
-			const date = getDateForCell(week, 0, weeksToShow, baseDate);
+			const date = getDateForCell(
+				week,
+				0,
+				weeksToShow,
+				baseDate,
+				weekStartMondayIndex,
+			);
 
 			const localDate = new Date(
 				date.getTime() - date.getTimezoneOffset() * 60000,
@@ -212,9 +238,9 @@ export const Heatmap = ({
 					<div className={wrapperClasses}>
 						{!heatmapConfig.hideWeekdayLabels && (
 							<div className="week-day-labels">
-								{weekdaysNames.map((day, dayIndex) => (
+								{weekdaysNames.map((_, dayIndex) => (
 									<div
-										key={day}
+										key={dayIndex}
 										className="week-day-label"
 										onMouseEnter={() =>
 											setHoveredWeekday(dayIndex)
@@ -223,7 +249,7 @@ export const Heatmap = ({
 											setHoveredWeekday(null)
 										}
 									>
-										{day}
+										{weekdaysNames[(labelOffset + dayIndex) % 7]}
 									</div>
 								))}
 							</div>
@@ -289,6 +315,7 @@ export const Heatmap = ({
 																		hoveredWeekday)
 															}
 															date={c.dateStr}
+															onCellClick={onCellClick}
 															squared={
 																!heatmapConfig.roundCells
 															}

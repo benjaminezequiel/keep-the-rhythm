@@ -4,7 +4,10 @@ import React from "react";
 import { HeatmapColorModes } from "../../defs/types";
 import * as obsidian from "obsidian";
 import { Tooltip } from "./Tooltip";
-import { getCorePluginSettings } from "../../utils/windowUtility";
+import {
+	createDailyNoteViaPlugin,
+	getCorePluginSettings,
+} from "../../utils/windowUtility";
 import { state } from "@/core/pluginState";
 import { moment as _moment } from "obsidian";
 import { Unit } from "../../defs/types";
@@ -27,6 +30,7 @@ interface HeatmapCellProps {
 	date: string;
 	mode: HeatmapColorModes;
 	squared?: boolean;
+	onCellClick?: (date: string) => void;
 }
 
 export const HeatmapCell = React.memo(function HeatmapCell({
@@ -37,8 +41,13 @@ export const HeatmapCell = React.memo(function HeatmapCell({
 	date,
 	mode,
 	squared,
+	onCellClick,
 }: HeatmapCellProps) {
 	const handleClick = async (_event: React.MouseEvent<HTMLDivElement>) => {
+		if (onCellClick) {
+			onCellClick(date);
+			return;
+		}
 		if (!state.plugin.data.settings.heatmapNavigation) return;
 
 		const dailyNotesSettings = getCorePluginSettings("daily-notes");
@@ -77,7 +86,15 @@ export const HeatmapCell = React.memo(function HeatmapCell({
 					.openFile(existingFile);
 			}
 		} else {
-			const newFile = await state.plugin.app.vault.create(notePath, "");
+			// Prefer the Daily Notes plugin so its template is applied;
+			// fall back to a plain empty note when it is unavailable.
+			const created = await createDailyNoteViaPlugin(
+				moment(date, "YYYY-MM-DD").toDate(),
+			);
+			const newFile =
+				created instanceof obsidian.TFile
+					? created
+					: await state.plugin.app.vault.create(notePath, "");
 			await state.plugin.app.workspace.getLeaf(true).openFile(newFile);
 		}
 	};

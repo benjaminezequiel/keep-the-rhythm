@@ -67,9 +67,10 @@ export function createSlotsCodeBlock(
 export type EntryFilter =
 	| { type: "includes"; value: string }
 	| { type: "excludes"; value: string }
+	| { type: "startsWith"; value: string }
 	| { type: "date"; value: string };
 
-function parseSource(source: string): {
+export function parseSource(source: string): {
 	date?: string;
 	filters: EntryFilter[];
 } {
@@ -85,13 +86,18 @@ function parseSource(source: string): {
 		.filter(Boolean);
 
 	for (const line of lines) {
-		const startsWithMatch = line.match(/^filePath\s+includes\s+"([^"]+)"$/);
+		const includesMatch = line.match(/^filePath\s+includes\s+"([^"]+)"$/);
 		const excludeMatch = line.match(/^filePath\s+excludes\s+"([^"]+)"$/);
+		const startsWithMatch = line.match(
+			/^filePath\s+starts_with\s+"([^"]+)"$/,
+		);
 
-		if (startsWithMatch) {
-			filters.push({ type: "includes", value: startsWithMatch[1] });
+		if (includesMatch) {
+			filters.push({ type: "includes", value: includesMatch[1] });
 		} else if (excludeMatch) {
 			filters.push({ type: "excludes", value: excludeMatch[1] });
+		} else if (startsWithMatch) {
+			filters.push({ type: "startsWith", value: startsWithMatch[1] });
 		} else {
 			// Treat unrecognised lines as a date (existing behaviour)
 			date = line;

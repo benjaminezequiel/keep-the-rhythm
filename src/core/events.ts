@@ -18,8 +18,16 @@ import {
 	forgetFile,
 	getTrackedCounts,
 } from "./activityTracker";
-import { sumTimeEntries } from "@/utils/utils";
+import { getFileWordAndCharCount, sumTimeEntries } from "@/utils/utils";
 import { renameTrackedPath } from "./activityTracker";
+import { isPathExcluded, parseExcludedPatterns } from "./pathExclusion";
+
+function isExcludedFile(file: TFile): boolean {
+	const patterns = parseExcludedPatterns(
+		state.plugin?.data?.settings?.excludedPaths,
+	);
+	return isPathExcluded(file.path, patterns);
+}
 
 let dbUpdateTimeout: number | null = null;
 // One pending activity per file: a single slot dropped the previous file's
@@ -38,21 +46,29 @@ export async function handleEditorChange(
 	plugin: KeepTheRhythm,
 ) {
 	const file = info.file;
-	if (!file || file.extension !== "md") return;
+	if (!file || file.extension !== "md" || isExcludedFile(file)) return;
 
 	checkDayChange();
 
 	const content = editor.getValue();
-	const counts = {
+	await applyCounts(file, {
 		words: getLanguageBasedWordCount(
 			content,
 			plugin.data.settings.enabledLanguages,
 			plugin.data.settings,
 		),
 		chars: content.length,
-	};
+	});
+}
 
-	const activity = await resolveActivity(file, counts);
+/** Records a count change for a file: resolves the day's activity,
+ * takes the delta since the last known counts, and schedules a flush. */
+async function applyCounts(
+	file: TFile,
+	counts: { words: number; chars: number },
+	seed?: { words: number; chars: number },
+) {
+	const activity = await resolveActivity(file, seed ?? counts);
 	state.setCurrentActivity(activity);
 
 	const { wordsAdded, charsAdded } = takeDelta(
@@ -99,6 +115,34 @@ export async function handleEditorChange(
 	scheduleFlush(activity);
 }
 
+/** Counts a file changed outside the editor (e.g. an external editor or
+ * a sync). The delta is measured against the last known counts; on the
+ * first sight of a file in this session the baseline is its current
+ * content, so only subsequent changes are counted. */
+export async function handleVaultModify(file: TFile) {
+	if (!file || file.extension !== "md" || isExcludedFile(file)) return;
+	checkDayChange();
+	const content = await state.plugin.app.vault.read(file);
+	const [words, chars] = await getFileWordAndCharCount(
+		content,
+		state.plugin.data.settings.enabledLanguages,
+	);
+	await applyCounts(file, { words, chars });
+}
+
+/** Counts a newly created file against a zero baseline, so its initial
+ * content is recorded instead of being absorbed as the baseline. */
+export async function handleVaultCreate(file: TFile) {
+	if (!file || file.extension !== "md" || isExcludedFile(file)) return;
+	checkDayChange();
+	const content = await state.plugin.app.vault.read(file);
+	const [words, chars] = await getFileWordAndCharCount(
+		content,
+		state.plugin.data.settings.enabledLanguages,
+	);
+	await applyCounts(file, { words, chars }, { words: 0, chars: 0 });
+}
+
 /**
  * @function handleFileOpen
  * - Updates the state to match the current opened file
@@ -107,7 +151,7 @@ export async function handleEditorChange(
  */
 
 export async function handleFileOpen(file: TFile) {
-	if (!file || file.extension !== "md") {
+	if (!file || file.extension !== "md" || isExcludedFile(file)) {
 		return;
 	}
 	checkDayChange();

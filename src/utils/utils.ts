@@ -46,6 +46,7 @@ export const getDateForCell = (
 	dayIndex: number,
 	totalAmountOfWeeks: number,
 	baseDate?: Date, // <-- optional new parameter
+	weekStartMondayIndex: number = 0, // 0 = Monday … 6 = Sunday
 ): Date => {
 	let date: Date;
 
@@ -54,11 +55,13 @@ export const getDateForCell = (
 		date = new Date(baseDate);
 		date.setDate(date.getDate() + weekIndex * 7 + dayIndex);
 	} else {
-		// Original behavior: calculate relative to today
+		// Calculate relative to today, anchoring the week on the
+	// configured first day (Monday=0 … Sunday=6 in Monday indexing).
 		const today = new Date();
 		date = new Date(today);
 
-		const currentDayIndex = getDayIndex(date.getDay()); // Monday=0 etc
+		const currentDayIndex =
+			(getDayIndex(date.getDay()) - weekStartMondayIndex + 7) % 7;
 		date.setDate(date.getDate() - currentDayIndex);
 
 		// Offset from the current week's Monday

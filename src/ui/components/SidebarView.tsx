@@ -32,6 +32,12 @@ export const KTRView = ({ plugin }: KTRView) => {
 	const [showSlots, setShowSlots] = useState(
 		plugin.data.settings.sidebarConfig.visibility.showSlots,
 	);
+	// When on, heatmap clicks filter ENTRIES by that day instead of
+	// opening the daily note.
+	const [filterByHeatmapDay, setFilterByHeatmapDay] = useState(false);
+	const [entriesDate, setEntriesDate] = useState<string | undefined>(
+		undefined,
+	);
 
 	const updateData = () => {
 		setHeatmapConfigState(plugin.data.settings.heatmapConfig);
@@ -69,9 +75,28 @@ export const KTRView = ({ plugin }: KTRView) => {
 					<Heatmap
 						heatmapConfig={heatmapConfigState}
 						preferredUnit={plugin.data.settings.preferredUnit}
+						onCellClick={
+							filterByHeatmapDay ? setEntriesDate : undefined
+						}
 					/>
 				)}
-				{showEntries && <Entries />}
+				{showHeatmap && showEntries && (
+					<button
+						className="KTR-min-button"
+						aria-pressed={filterByHeatmapDay}
+						onClick={() => {
+							setFilterByHeatmapDay((prev) => {
+								if (prev) setEntriesDate(undefined);
+								return !prev;
+							});
+						}}
+					>
+						{filterByHeatmapDay
+							? "Filtering entries by heatmap day"
+							: "Filter entries by heatmap day"}
+					</button>
+				)}
+				{showEntries && <Entries date={entriesDate} />}
 			</KeyProvider>
 		</div>
 	);

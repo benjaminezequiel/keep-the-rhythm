@@ -1,6 +1,18 @@
 import { DailyActivity } from "@/db/types";
-import { formatDate } from "@/utils/dateUtils";
+import { formatDate, shiftedDate } from "@/utils/dateUtils";
 import type KeepTheRhythm from "@/main";
+
+/** Configured day-start hour (0-23), defaulting to 0 before the plugin
+ * is set or when the setting is absent from old data.json files. */
+export function getDayStartHour(): number {
+	const hour = state.plugin?.data?.settings?.dayStartHour;
+	return typeof hour === "number" && hour >= 0 && hour <= 23 ? hour : 0;
+}
+
+/** The plugin's "today", honouring the dayStartHour setting. */
+export function effectiveToday(): string {
+	return formatDate(shiftedDate(new Date(), getDayStartHour()));
+}
 
 export const EVENTS = {
 	/**
@@ -51,7 +63,7 @@ export class PluginState {
 		return this._today;
 	}
 	setToday() {
-		this._today = formatDate(new Date());
+		this._today = effectiveToday();
 
 		/** Everything is updated on day change to ensure components have the current dates and etc. */
 		this.emit(EVENTS.REFRESH_EVERYTHING);

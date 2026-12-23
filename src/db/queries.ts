@@ -20,6 +20,7 @@ import {
 	applyManualDelta,
 } from "@/core/activityTracker";
 import { getLanguageBasedWordCount } from "@/core/wordCounting";
+import { isPathExcluded, parseExcludedPatterns } from "@/core/pathExclusion";
 
 const moment = _moment as unknown as typeof _moment.default;
 
@@ -275,12 +276,16 @@ async function recalculateWholeVaultCount(
 	if (!state.plugin.data.stats) return;
 	// expensive! Concurrent callers share this one promise (1.6).
 	const files = vault.getMarkdownFiles();
+	const excludedPatterns = parseExcludedPatterns(
+		state.plugin.data.settings?.excludedPaths,
+	);
 	let wordSum = 0;
 	let charSum = 0;
 	scanReadPaths = new Set();
 	scanPendingDelta = { words: 0, chars: 0 };
 	try {
 		for (let i = 0; i < files.length; i++) {
+			if (isPathExcluded(files[i].path, excludedPatterns)) continue;
 			const fileContent = await vault.cachedRead(files[i]);
 			const [fileWordCount, fileCharCount] =
 				await getFileWordAndCharCount(fileContent, enabledLanguages);
@@ -378,7 +383,12 @@ export async function getCurrentCount(
 			return await getTotalValueByDate(state.today, unit);
 
 		case TargetCount.CURRENT_WEEK:
-			startDate = formatDate(getStartOfWeek(new Date()));
+			startDate = formatDate(
+				getStartOfWeek(
+					new Date(),
+					state.plugin.data.settings?.startOfTheWeek === "SUNDAY" ? 7 : 1,
+				),
+			);
 			totalDays = moment(state.today).diff(startDate, "days") + 1;
 			break;
 

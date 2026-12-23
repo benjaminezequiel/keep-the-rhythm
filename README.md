@@ -99,6 +99,9 @@ STOPS 100, 500, 1000                       // changes the keypoints used for cal
 SQUARED_CELLS                              // changes the cell styling for a more squared look
 ROUNDED_CELLS                              // changes the cell styling for a rounded look
 WEEKS 24                                   // changes how many weeks are displayed (can affect performance)
+START_DATE 2024-01-01                      // anchor the grid on this date instead of the current week
+CENTER                                     // center the heatmap in the block
+UNIT CHAR                                  // count characters instead of words (WORD or CHAR)
 ```
 
 Query Syntax:
@@ -112,6 +115,9 @@ Available Options:
 - `COLORING_MODE`: Set to `liquid`, `stops`, `solid`, or `gradual`
 - `STOPS`: Define threshold values (e.g., `100, 500, 1000`)
 - `SQUARED_CELLS` or `ROUNDED_CELLS`: Control cell appearance
+- `START_DATE YYYY-MM-DD`: Anchor the grid on this date; the first cell is the given date and weekday labels follow its weekday
+- `CENTER`: Center the heatmap in the block
+- `UNIT WORD|CHAR`: Count words or characters for this heatmap
 
 #### Data Slots (`ktr-slots`)
 

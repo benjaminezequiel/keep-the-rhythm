@@ -18,8 +18,13 @@ export function getLastYearInDays() {
 }
 
 export function getStartOfWeek(date: Date, weekStart: number = 1): Date {
-	const m = moment(date);
-	return m.isoWeekday(weekStart).startOf("day").toDate();
+	// weekStart is an ISO weekday (1 = Monday … 7 = Sunday). Go back from
+	// the current ISO weekday to the most recent `weekStart` day; setting
+	// isoWeekday(7) directly would pick the *upcoming* Sunday instead.
+	const m = moment(date).startOf("day");
+	let delta = m.isoWeekday() - weekStart;
+	if (delta < 0) delta += 7;
+	return m.subtract(delta, "days").toDate();
 }
 
 export function getStartOfMonth(date: Date) {
@@ -40,6 +45,14 @@ export function floorMomentToFive(m: ReturnType<typeof moment>) {
 export const formatDate = (date: Date): string => {
 	return moment(date).format("YYYY-MM-DD");
 };
+
+/** The plugin's "today" as a date: `now` shifted back by `dayStartHour`
+ * hours, so a day starting at 04:00 still counts 02:00 as yesterday. */
+export function shiftedDate(date: Date, dayStartHour: number): Date {
+	const shifted = new Date(date);
+	if (dayStartHour > 0) shifted.setHours(shifted.getHours() - dayStartHour);
+	return shifted;
+}
 
 export function getDateBasedOnIndex(index: number) {
 	const today = moment();

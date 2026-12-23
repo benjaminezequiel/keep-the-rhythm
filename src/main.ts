@@ -421,6 +421,16 @@ export default class KeepTheRhythm extends Plugin {
 			}),
 		);
 		this.registerEvent(
+			this.app.vault.on("modify", (file: TAbstractFile) => {
+				if (file instanceof TFile) void events.handleVaultModify(file);
+			}),
+		);
+		this.registerEvent(
+			this.app.vault.on("create", (file: TAbstractFile) => {
+				if (file instanceof TFile) void events.handleVaultCreate(file);
+			}),
+		);
+		this.registerEvent(
 			this.app.vault.on("delete", (file: TAbstractFile) => {
 				if (file instanceof TFile) void events.handleFileDelete(file);
 			}),
@@ -515,6 +525,16 @@ export default class KeepTheRhythm extends Plugin {
 					.dailyActivity.where("[date+filePath]")
 					.equals([remove.date, remove.filePath])
 					.delete();
+			}
+
+			// Keep the in-memory stats in sync with the DB just written;
+			// otherwise they stay stale until the next saveDataToJSON.
+			if (
+				(upserts.length > 0 || removes.length > 0) &&
+				this.data.stats
+			) {
+				this.data.stats.dailyActivity =
+					await getDB().dailyActivity.toArray();
 			}
 
 			/** Assign new external settings*/

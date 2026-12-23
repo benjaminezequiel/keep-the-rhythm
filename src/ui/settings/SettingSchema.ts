@@ -107,6 +107,21 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					description:
 						"Deleting a file won't subtract its words and characters from your daily totals.",
 				},
+				{
+					key: "dayStartHour",
+					type: "number",
+					title: "Day starts at hour",
+					description:
+						"The plugin's \"today\" starts at this hour (0-23) instead of midnight. Editing before it counts toward the previous day.",
+					placeholder: "0",
+				},
+				{
+					key: "excludedPaths",
+					type: "custom",
+					title: "Excluded paths",
+					description:
+						"One regular expression per line, tested against file paths. Matching files are never tracked and are skipped in whole-vault counts. Invalid expressions are ignored.",
+				},
 			],
 		},
 		{

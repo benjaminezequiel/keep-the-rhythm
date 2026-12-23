@@ -23,6 +23,7 @@ const matchesFilters = (entry: DailyActivity, filters?: EntryFilter[]) => {
 	return filters.every((f) => {
 		if (f.type === "includes") return path.includes(f.value);
 		if (f.type === "excludes") return !path.includes(f.value);
+		if (f.type === "startsWith") return path.startsWith(f.value);
 		return true;
 	});
 };

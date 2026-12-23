@@ -169,6 +169,19 @@ export class SettingsTab extends PluginSettingTab {
 
 	private renderCustomControl(setting: Setting, config: SettingItem) {
 		switch (config.key) {
+			case "excludedPaths": {
+				const currentValue = getByPath(this.settings, config.key);
+				const textarea = setting.controlEl.createEl("textarea", {
+					attr: { rows: "4", "aria-label": config.title },
+				});
+				textarea.value =
+					typeof currentValue === "string" ? currentValue : "";
+				textarea.addEventListener("change", () => {
+					setByPath(this.settings, config.key, textarea.value);
+					void this.plugin.updateAndSaveEverything();
+				});
+				return;
+			}
 			case "enabledLanguages":
 				createLanguageDropdown(setting);
 				return;

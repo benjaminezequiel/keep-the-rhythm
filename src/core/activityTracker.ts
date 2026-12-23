@@ -1,9 +1,8 @@
 import { TFile } from "obsidian";
 import { DailyActivity } from "@/db/types";
-import { state } from "@/core/pluginState";
+import { effectiveToday, state } from "@/core/pluginState";
 import { getExistingOrCreateNewEntry } from "@/utils/utils";
 import { getLanguageBasedWordCount } from "@/core/wordCounting";
-import { formatDate } from "@/utils/dateUtils";
 
 export type Counts = { words: number; chars: number };
 
@@ -161,7 +160,7 @@ export function renameTrackedPath(oldPath: string, newPath: string) {
 }
 
 export function checkDayChange(): boolean {
-	const actualToday = formatDate(new Date());
+	const actualToday = effectiveToday();
 	if (actualToday === state.today) return false;
 
 	state.setToday();

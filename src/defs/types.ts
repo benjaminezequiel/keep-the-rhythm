@@ -74,6 +74,10 @@ export interface Settings {
 	ignoreComments: boolean;
 	ignoreTasks: boolean;
 	ignoreDeletedFiles: boolean;
+	/** Hour (0-23) at which the plugin's "today" starts; 0 = midnight. */
+	dayStartHour: number;
+	/** One regex per line; matching file paths are never tracked. */
+	excludedPaths: string;
 
 	backupConfig: {
 		enabled: boolean;
@@ -191,6 +195,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	ignoreComments: false,
 	ignoreTasks: false,
 	ignoreDeletedFiles: false,
+	dayStartHour: 0,
+	excludedPaths: "",
 	heatmapConfig: {
 		roundCells: true,
 		hideMonthLabels: false,
