@@ -24,6 +24,23 @@ test("slot settings menu picks a type directly", async () => {
 			.evaluate((el) => (el as HTMLElement).click());
 		await page.waitForSelector(".slot__menu", { timeout: 10000 });
 
+		// The buttons are hover-only by default, but must stay visible
+		// (and clickable) while the menu is open: the menu lives in a
+		// portal, so hovering it leaves the slot.
+		await page.waitForFunction(
+			() => {
+				const buttons = document.querySelector(
+					".sideBarView .slot .slot__buttons",
+				)!;
+				return (
+					getComputedStyle(buttons).opacity === "1" &&
+					buttons.getBoundingClientRect().width > 0
+				);
+			},
+			undefined,
+			{ timeout: 5000 },
+		);
+
 		// The menu floats in a portal on document.body: it must not be a
 		// child of the slot (where overflow:hidden would clip it) and
 		// opening it must not change the slot's height.

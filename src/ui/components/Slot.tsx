@@ -146,7 +146,7 @@ export const Slot = ({
 
 	return (
 		<>
-			<div className="slot">
+			<div className={"slot" + (menuOpen ? " slot--menu-open" : "")}>
 				<div id="customID" className="slot__header">
 					<div className="slot__label">
 						{getSlotLabel(optionType)}
