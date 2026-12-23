@@ -2,34 +2,35 @@ import { VIEW_TYPE } from "@/ui/views/PluginView";
 
 import { state } from "./pluginState";
 import { getDB } from "@/db/db";
-import * as utils from "@/utils/utils";
 import { Editor, MarkdownView, Notice } from "obsidian";
 import {
 	CustomCodeBlockType,
 	getCustomCodeBlockTemplate,
 } from "@/core/codeBlockTemplates";
+import { findCompletedDays } from "@/core/streak";
 
 /**
- * @function checkPreviousStreak check previous days to update streak if it is not correct
- * NOT SURE IF IT'S REALLY FULLY WORKING
- * ADD NOTIFICATION WITH RESULT
+ * Re-checks previous days against the daily goal and adds any completed
+ * days that are not recorded yet. Uses day totals of deltas (excluding
+ * `wordCountStart`) with `>=`, matching the live check. Never removes days.
  */
 export async function checkPreviousStreak() {
 	const data = state.plugin.data;
 
-	if (!data.settings) return;
+	if (!data.settings || !data.stats) return;
 
 	const activities = await getDB().dailyActivity.toArray();
+	const completed = findCompletedDays(
+		activities,
+		data.settings.dailyWritingGoal,
+		data.stats.daysWithCompletedGoal,
+	);
+	if (completed.length === 0) return;
 
-	for (let i = 0; i < activities.length; i++) {
-		const { totalWords } = utils.sumBothTimeEntries(activities[i]);
-		if (
-			totalWords > data.settings.dailyWritingGoal &&
-			!data.stats?.daysWithCompletedGoal?.includes(activities[i].date)
-		) {
-			data.stats?.daysWithCompletedGoal?.push(activities[i].date);
-		}
-	}
+	data.stats.daysWithCompletedGoal = [
+		...(data.stats.daysWithCompletedGoal ?? []),
+		...completed,
+	];
 }
 
 export function insertCustomCodeBlock(

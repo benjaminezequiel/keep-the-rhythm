@@ -1,0 +1,77 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { JsonWriter } from "../src/core/jsonWriter";
+import { updateStreakDays } from "../src/core/streak";
+
+describe("updateStreakDays (1.4)", () => {
+	it("adds on increase and reports changed", () => {
+		expect(updateStreakDays([], "2026-12-22", true)).toEqual({
+			days: ["2026-12-22"],
+			changed: true,
+		});
+	});
+	it("increase for an already-recorded day is a no-op", () => {
+		expect(updateStreakDays(["2026-12-22"], "2026-12-22", true).changed).toBe(
+			false,
+		);
+	});
+	it("decrease for an absent day is a no-op (previously always saved)", () => {
+		expect(updateStreakDays([], "2026-12-22", false).changed).toBe(false);
+	});
+	it("decrease removes a recorded day", () => {
+		expect(updateStreakDays(["2026-12-21", "2026-12-22"], "2026-12-22", false)).toEqual({
+			days: ["2026-12-21"],
+			changed: true,
+		});
+	});
+});
+
+describe("JsonWriter (1.4)", () => {
+	it("coalesces a burst into one write after the debounce", async () => {
+		jest.useFakeTimers();
+		const write = jest.fn(async () => undefined);
+		const writer = new JsonWriter(write, 1000);
+		writer.schedule();
+		writer.schedule();
+		writer.schedule();
+		jest.advanceTimersByTime(999);
+		expect(write).not.toHaveBeenCalled();
+		jest.advanceTimersByTime(1);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(write).toHaveBeenCalledTimes(1);
+		jest.useRealTimers();
+	});
+
+	it("flush writes immediately and cancels the scheduled write", async () => {
+		jest.useFakeTimers();
+		const write = jest.fn(async () => undefined);
+		const writer = new JsonWriter(write, 1000);
+		writer.schedule();
+		await writer.flush();
+		expect(write).toHaveBeenCalledTimes(1);
+		jest.advanceTimersByTime(2000);
+		expect(write).toHaveBeenCalledTimes(1);
+		jest.useRealTimers();
+	});
+
+	it("flush with nothing pending does not write", async () => {
+		const write = jest.fn(async () => undefined);
+		await new JsonWriter(write).flush();
+		expect(write).not.toHaveBeenCalled();
+	});
+
+	it("serializes overlapping flushes", async () => {
+		let active = 0;
+		let maxActive = 0;
+		const write = jest.fn(async () => {
+			active++;
+			maxActive = Math.max(maxActive, active);
+			await new Promise((r) => window.setTimeout(r, 10));
+			active--;
+		});
+		const writer = new JsonWriter(write, 1000);
+		writer.schedule();
+		await Promise.all([writer.flush(), writer.flush()]);
+		expect(maxActive).toBe(1);
+	});
+});

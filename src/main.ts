@@ -35,6 +35,8 @@ import {
 	mergeDailyActivities,
 	mergeDaysWithCompletedGoal,
 } from "@/core/syncMerge";
+import { JsonWriter } from "@/core/jsonWriter";
+import { updateStreakDays } from "@/core/streak";
 
 const moment = _moment as unknown as typeof _moment.default;
 
@@ -47,10 +49,9 @@ export default class KeepTheRhythm extends Plugin {
 		},
 	};
 
-	private JSON_DEBOUNCE_TIME = 1000;
 	private LAST_BREAKING_CHANGE_TO_SCHEMA = "0.2";
 
-	private JsonDebounceTimeout: number | null = null;
+	private jsonWriter = new JsonWriter(() => this.saveDataToJSON(), 1000);
 
 	async onload() {
 		state.setPlugin(this);
@@ -140,13 +141,7 @@ export default class KeepTheRhythm extends Plugin {
 		);
 
 		state.on(EVENTS.REFRESH_EVERYTHING, () => {
-			if (this.JsonDebounceTimeout) {
-				window.clearTimeout(this.JsonDebounceTimeout);
-			}
-
-			this.JsonDebounceTimeout = window.setTimeout(() => {
-				void this.saveDataToJSON();
-			}, this.JSON_DEBOUNCE_TIME);
+			this.jsonWriter.schedule();
 		});
 	}
 
@@ -296,7 +291,6 @@ export default class KeepTheRhythm extends Plugin {
 		}
 		if (loadedData.stats) {
 			this.data.stats = loadedData.stats;
-			await checkPreviousStreak();
 
 			const dailyActivitiesFromJSON =
 				this.data.stats?.dailyActivity || [];
@@ -310,6 +304,9 @@ export default class KeepTheRhythm extends Plugin {
 					error,
 				);
 			}
+
+			// After the DB is filled (previously ran before, so it saw nothing).
+			await checkPreviousStreak();
 		}
 	}
 
@@ -415,10 +412,8 @@ export default class KeepTheRhythm extends Plugin {
 	private async cleanupOnUnload(): Promise<void> {
 		await events.flushNow();
 
-		if (this.JsonDebounceTimeout)
-			window.clearTimeout(this.JsonDebounceTimeout);
-
-		await this.saveDataToJSON();
+		// Flush pending debounced saves instead of discarding them.
+		await this.jsonWriter.flush();
 		await this.backupDataToVaultFolder(this.data);
 
 		invalidateAll();
@@ -493,36 +488,26 @@ export default class KeepTheRhythm extends Plugin {
 	public async updateCurrentStreak(increase: boolean) {
 		if (!this.data.stats) return;
 
-		// TODO: check previous date to see when was the last one
-
-		if (!this.data.stats.daysWithCompletedGoal) {
-			this.data.stats.daysWithCompletedGoal = [];
-		}
-
-		if (increase) {
-			if (this.data.stats.daysWithCompletedGoal.includes(state.today)) {
-				return;
-			}
-			this.data.stats.daysWithCompletedGoal.push(state.today);
-		} else {
-			if (this.data.stats.daysWithCompletedGoal.includes(state.today)) {
-				const newArray = this.data.stats.daysWithCompletedGoal?.filter(
-					(item) => item !== state.today,
-				);
-				this.data.stats.daysWithCompletedGoal = newArray;
-			}
-		}
-		void this.quietSave();
+		const { days, changed } = updateStreakDays(
+			this.data.stats.daysWithCompletedGoal,
+			state.today,
+			increase,
+		);
+		if (!changed) return; // no real change: do not rewrite data.json (1.4)
+		this.data.stats.daysWithCompletedGoal = days;
+		this.jsonWriter.schedule();
 	}
 
 	public async updateAndSaveEverything() {
-		await this.saveData(this.data);
+		this.jsonWriter.schedule();
+		await this.jsonWriter.flush();
 		invalidateAll();
 		state.setToday(); // already refreshes everything
 	}
 
-	public async quietSave() {
-		await this.saveData(this.data);
+	/** Debounced, serialized save through the shared writer (1.4). */
+	public quietSave(): void {
+		this.jsonWriter.schedule();
 	}
 
 	// #endregion

@@ -207,6 +207,33 @@ export function sumLast24Hours(
 	return total;
 }
 
+let vaultCountInFlight: Promise<void> | null = null;
+
+async function recalculateWholeVaultCount(
+	vault: Vault,
+	enabledLanguages: Language[],
+): Promise<void> {
+	if (!state.plugin.data.stats) return;
+	// expensive! Concurrent callers share this one promise (1.6).
+	const files = vault.getMarkdownFiles();
+	let wordSum = 0;
+	let charSum = 0;
+
+	for (let i = 0; i < files.length; i++) {
+		const fileContent = await vault.cachedRead(files[i]);
+		const [fileWordCount, fileCharCount] =
+			await getFileWordAndCharCount(fileContent, enabledLanguages);
+		wordSum += fileWordCount;
+		charSum += fileCharCount;
+		// Yield to the UI periodically during the scan.
+		if (i % 25 === 24) {
+			await new Promise((resolve) => window.setTimeout(resolve, 0));
+		}
+	}
+	state.plugin.data.stats.wholeVaultWordCount = wordSum;
+	state.plugin.data.stats.wholeVaultCharCount = charSum;
+}
+
 export async function getWholeVaultCount(
 	unit: Unit,
 	vault: Vault,
@@ -220,20 +247,15 @@ export async function getWholeVaultCount(
 		if (!state.plugin.data.stats) {
 			return 0;
 		}
-		// expensive!
-		const files = vault.getMarkdownFiles();
-		let wordSum = 0;
-		let charSum = 0;
-
-		for (let i = 0; i < files.length; i++) {
-			const fileContent = await vault.cachedRead(files[i]);
-			const [fileWordCount, fileCharCount] =
-				await getFileWordAndCharCount(fileContent, enabledLanguages);
-			wordSum += fileWordCount;
-			charSum += fileCharCount;
+		if (!vaultCountInFlight) {
+			vaultCountInFlight = recalculateWholeVaultCount(
+				vault,
+				enabledLanguages,
+			).finally(() => {
+				vaultCountInFlight = null;
+			});
 		}
-		state.plugin.data.stats.wholeVaultWordCount = wordSum;
-		state.plugin.data.stats.wholeVaultCharCount = charSum;
+		await vaultCountInFlight;
 	}
 
 	// get base count + activity changes
