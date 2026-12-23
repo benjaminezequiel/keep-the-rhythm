@@ -23,6 +23,8 @@ outside them is maintained by hand and preserved on regeneration.
 │   ├── image.png
 │   └── project.md
 ├── e2e — Playwright end-to-end tests against real Obsidian under Xvfb
+│   ├── backups.spec.ts
+│   ├── canvas.spec.ts
 │   ├── codeblocks.spec.ts
 │   ├── externalData.spec.ts
 │   ├── global-setup.ts
@@ -31,9 +33,13 @@ outside them is maintained by hand and preserved on regeneration.
 │   ├── quitCrash.spec.ts
 │   ├── README.md
 │   ├── renameDelete.spec.ts
+│   ├── restore.spec.ts
 │   ├── sidebar.spec.ts
+│   ├── slotDragDrop.spec.ts
+│   ├── slotMenu.spec.ts
 │   ├── switching.spec.ts
-│   └── typing.spec.ts
+│   ├── typing.spec.ts
+│   └── yearRecap.spec.ts
 ├── LICENCE
 ├── scripts — Build/release tooling (version-bump, atlas generator)
 │   ├── atlas
@@ -57,6 +63,9 @@ outside them is maintained by hand and preserved on regeneration.
 ├── src — Plugin source (TypeScript + React)
 │   ├── core
 │   │   ├── activityTracker.ts
+│   │   ├── backupRestore.ts
+│   │   ├── backups.ts
+│   │   ├── canvasCounting.ts
 │   │   ├── codeBlockMount.ts
 │   │   ├── codeBlockQuery.ts
 │   │   ├── codeBlocks.ts
@@ -69,7 +78,8 @@ outside them is maintained by hand and preserved on regeneration.
 │   │   ├── startupBackup.ts
 │   │   ├── streak.ts
 │   │   ├── syncMerge.ts
-│   │   └── wordCounting.ts
+│   │   ├── wordCounting.ts
+│   │   └── yearRecap.ts
 │   ├── db
 │   │   ├── db.ts
 │   │   ├── queries.ts
@@ -78,6 +88,8 @@ outside them is maintained by hand and preserved on regeneration.
 │   │   └── types.ts
 │   ├── ui
 │   │   ├── components
+│   │   │   …
+│   │   ├── modals
 │   │   │   …
 │   │   ├── settings
 │   │   │   …
@@ -99,7 +111,10 @@ outside them is maintained by hand and preserved on regeneration.
 ├── test — Jest unit tests (obsidian mock + fake-indexeddb)
 │   ├── __mocks__
 │   │   └── obsidian.ts
+│   ├── backupRestore.test.ts
+│   ├── backups.test.ts
 │   ├── benchmark.test.ts
+│   ├── canvasCounting.test.ts
 │   ├── codeBlockMount.test.ts
 │   ├── entriesParse.test.ts
 │   ├── externalChanges.test.ts
@@ -114,6 +129,8 @@ outside them is maintained by hand and preserved on regeneration.
 │   ├── pendingFlush.test.ts
 │   ├── settings.test.ts
 │   ├── setup.ts
+│   ├── slotMenu.test.ts
+│   ├── slotOrder.test.ts
 │   ├── staleSlots.test.ts
 │   ├── startupBackup.test.ts
 │   ├── step7Settings.test.ts
@@ -125,32 +142,24 @@ outside them is maintained by hand and preserved on regeneration.
 │   ├── wholeVaultCount.test.ts
 │   ├── windowUtility.test.ts
 │   ├── wordCount.test.ts
-│   └── yearlyCache.test.ts
+│   ├── yearlyCache.test.ts
+│   └── yearRecap.test.ts
 ├── .github
 │   └── workflows
 │       ├── pages.yml
 │       └── release.yml
 ├── .gitignore
-├── .opencode
-│   └── agents
-│       └── deepseek-reviewer.md
 ├── .prettierrc
 ├── AGENTS.md
-├── DONE.md
 ├── esbuild.config.js
 ├── eslint.config.mts
 ├── global.d.ts
 ├── jest.config.js
 ├── manifest.json
-├── NOTES.md
-├── opencode.json
-├── OVERNIGHT.md
 ├── package-lock.json
 ├── package.json
-├── PLAN.md
 ├── README.md
 ├── RELEASE_NOTES.md
-├── REPORT.md
 ├── tsconfig.json
 └── versions.json
 ```
@@ -161,33 +170,33 @@ outside them is maintained by hand and preserved on regeneration.
 
 ## File Stats (auto-generated)
 
-Tracked files: 138
+Tracked files: 152
 
 | Top-level | Files |
 |---|---|
-| `src` | 49 |
-| `test` | 28 |
+| `src` | 58 |
+| `test` | 34 |
+| `e2e` | 17 |
 | `docs` | 12 |
 | `site` | 12 |
-| `e2e` | 11 |
 | `.github` | 2 |
 | `scripts` | 2 |
 | `.gitignore` | 1 |
-| `.opencode` | 1 |
 | `.prettierrc` | 1 |
 | `AGENTS.md` | 1 |
-| `DONE.md` | 1 |
 | `LICENCE` | 1 |
-| `NOTES.md` | 1 |
-| `OVERNIGHT.md` | 1 |
+| `README.md` | 1 |
+| `RELEASE_NOTES.md` | 1 |
+| `esbuild.config.js` | 1 |
+| `eslint.config.mts` | 1 |
 
 | Extension | Files |
 |---|---|
-| `.ts` | 72 |
-| `.md` | 27 |
-| `.tsx` | 9 |
+| `.ts` | 92 |
+| `.md` | 21 |
+| `.tsx` | 10 |
 | `.scss` | 7 |
-| `.json` | 6 |
+| `.json` | 5 |
 | `.yml` | 3 |
 | `(none)` | 3 |
 | `.js` | 3 |

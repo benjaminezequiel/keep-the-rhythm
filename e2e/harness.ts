@@ -127,6 +127,14 @@ export async function launchObsidian(options: {
 		{ timeout: 30000 },
 	);
 	await page.waitForTimeout(1000);
+	// First run shows a "trust the author" modal that intercepts real
+	// pointer input (e.g. drags); dismiss it here so every spec starts
+	// modal-free, not only specs that open a note.
+	await page
+		.getByRole("button", { name: /trust author/i })
+		.click({ timeout: 3000 })
+		.catch(() => undefined);
+	await page.waitForTimeout(500);
 
 	return {
 		browser,

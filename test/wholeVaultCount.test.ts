@@ -40,6 +40,7 @@ describe("1.6 getWholeVaultCount shares one in-flight scan", () => {
 		let reads = 0;
 		const vault = {
 			getMarkdownFiles: () => files,
+			getFiles: () => files,
 			cachedRead: async () => {
 				reads++;
 				return "one two three";
@@ -66,6 +67,7 @@ describe("1.6 getWholeVaultCount shares one in-flight scan", () => {
 		let release!: () => void;
 		const vault = {
 			getMarkdownFiles: () => files,
+			getFiles: () => files,
 			cachedRead: async (f: TFile) => {
 				reads++;
 				if (f.path === "f26.md") {
@@ -101,6 +103,7 @@ describe("1.6 getWholeVaultCount shares one in-flight scan", () => {
 		let release!: () => void;
 		const vault = {
 			getMarkdownFiles: () => files,
+			getFiles: () => files,
 			cachedRead: async (f: TFile) => {
 				reads++;
 				if (f.path === "f26.md") {
@@ -126,6 +129,7 @@ describe("1.6 getWholeVaultCount shares one in-flight scan", () => {
 	it("does not rescan when cached totals exist", async () => {
 		const vault = {
 			getMarkdownFiles: () => [makeFile("a.md")],
+			getFiles: () => [],
 			cachedRead: async () => {
 				throw new Error("must not rescan");
 			},
