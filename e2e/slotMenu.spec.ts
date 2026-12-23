@@ -15,23 +15,81 @@ test("slot settings menu picks a type directly", async () => {
 		const firstSlot = page.locator(".sideBarView .slot").first();
 		// The Radix tooltip overlay intercepts Playwright clicks on the
 		// icon button; a DOM click on the button itself is equivalent.
+		const slotHeightBefore = await firstSlot.evaluate(
+			(el) => (el as HTMLElement).getBoundingClientRect().height,
+		);
 		await firstSlot
 			.locator(".slot__buttons button")
 			.first()
 			.evaluate((el) => (el as HTMLElement).click());
 		await page.waitForSelector(".slot__menu", { timeout: 10000 });
 
+		// The menu floats in a portal on document.body: it must not be a
+		// child of the slot (where overflow:hidden would clip it) and
+		// opening it must not change the slot's height.
+		const menuInfo = await page.evaluate(() => {
+			const menu = document.querySelector(".slot__menu")!;
+			const slot = document.querySelector(".sideBarView .slot")!;
+			const rect = menu.getBoundingClientRect();
+			return {
+				insideSlot: slot.contains(menu),
+				position: getComputedStyle(menu).position,
+				width: rect.width,
+				height: rect.height,
+			};
+		});
+		expect(menuInfo.insideSlot).toBe(false);
+		expect(menuInfo.position).toBe("fixed");
+		expect(menuInfo.width).toBeGreaterThan(0);
+		expect(menuInfo.height).toBeGreaterThan(0);
+		const slotHeightAfter = await firstSlot.evaluate(
+			(el) => (el as HTMLElement).getBoundingClientRect().height,
+		);
+		expect(slotHeightAfter).toBe(slotHeightBefore);
+
+		// Unit and calculation are side-by-side segmented toggles, with
+		// the selected option highlighted (default unit is Words).
+		const unitToggle = await page.evaluate(() => {
+			const options = Array.from(
+				document.querySelectorAll(
+					'.slot__menu-toggle[aria-label="Unit"] .slot__menu-toggle-option',
+				),
+			);
+			return options.map((el) => {
+				const rect = (el as HTMLElement).getBoundingClientRect();
+				return {
+					label: el.textContent?.trim(),
+					top: rect.top,
+					left: rect.left,
+					active: el.classList.contains("is-active"),
+				};
+			});
+		});
+		expect(unitToggle).toHaveLength(2);
+		expect(Math.abs(unitToggle[0].top - unitToggle[1].top)).toBeLessThan(1);
+		expect(unitToggle[1].left).toBeGreaterThan(unitToggle[0].left);
+		expect(unitToggle[0]).toMatchObject({ label: "Words", active: true });
+		expect(unitToggle[1]).toMatchObject({
+			label: "Characters",
+			active: false,
+		});
+
 		// Default first slot is "Today"; pick "This Week" directly
 		// instead of cycling through every type.
 		await page.evaluate(() => {
 			const item = Array.from(
 				document.querySelectorAll('.slot__menu [role="menuitemradio"]'),
-			).find((el) => el.textContent?.trim() === "This Week") as HTMLElement;
+			).find(
+				(el) => el.textContent?.trim() === "This Week",
+			) as HTMLElement;
 			item.click();
 		});
-		await expect(firstSlot.locator(".slot__label")).toHaveText("This Week", {
-			timeout: 10000,
-		});
+		await expect(firstSlot.locator(".slot__label")).toHaveText(
+			"This Week",
+			{
+				timeout: 10000,
+			},
+		);
 	} finally {
 		await obsidian.stop();
 	}

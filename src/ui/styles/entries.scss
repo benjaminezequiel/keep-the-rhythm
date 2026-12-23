@@ -14,6 +14,7 @@
 
 	&:hover {
 		button.todayEntries__entry-unit,
+		button.todayEntries__heatmap-filter,
 		button.todayEntries__manual-entry {
 			max-width: 18px;
 			opacity: 1;
@@ -31,6 +32,7 @@
 
 button.todayEntries__delete-button,
 button.todayEntries__entry-unit,
+button.todayEntries__heatmap-filter,
 button.todayEntries__manual-entry {
 	transition:
 		margin-left 200ms ease,
@@ -49,8 +51,17 @@ button.todayEntries__manual-entry {
 }
 
 button.todayEntries__entry-unit,
+button.todayEntries__heatmap-filter,
 button.todayEntries__manual-entry {
 	color: var(--text-muted);
+}
+
+// Stay visible (and accented) while filtering, even without hover,
+// so the active mode is discoverable from the icon alone.
+button.todayEntries__heatmap-filter--active {
+	color: var(--text-accent);
+	max-width: 18px;
+	opacity: 1;
 }
 .todayEntries__list-item-right {
 	display: flex;

@@ -1,27 +1,106 @@
 import { Notice } from "obsidian";
 import { v4 as uuidv4 } from "uuid";
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { TransitionGroup, CSSTransition } from "react-transition-group";
+import {
+	DndContext,
+	KeyboardSensor,
+	PointerSensor,
+	useSensor,
+	useSensors,
+	type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+	SortableContext,
+	sortableKeyboardCoordinates,
+	useSortable,
+	verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { CalculationType, SlotConfig, TargetCount, Unit } from "@/defs/types";
 import { Slot } from "./Slot";
 import { moveSlot } from "./slotOrder";
 import { state } from "@/core/pluginState";
-import { useEffect, useState, useRef } from "react";
-import { TransitionGroup, CSSTransition } from "react-transition-group";
+
+type SlotWithUuid = SlotConfig & { uuid?: string };
 
 interface SlotWrapperProps {
 	slots: SlotConfig[] | undefined;
 	isCodeBlock?: boolean;
 }
 
+// Rendered inside CSSTransition (the direct TransitionGroup child).
+const SortableSlotContent = ({
+	slot,
+	index,
+	isCodeBlock,
+	nodeRef,
+	onDelete,
+}: {
+	slot: SlotWithUuid;
+	index: number;
+	isCodeBlock?: boolean;
+	nodeRef: React.MutableRefObject<HTMLDivElement | null>;
+	onDelete: (index: number) => void;
+}) => {
+	const {
+		attributes,
+		listeners,
+		setNodeRef,
+		transform,
+		transition,
+		isDragging,
+	} = useSortable({ id: slot.uuid!, disabled: !!isCodeBlock });
+
+	return (
+		<div
+			ref={(node) => {
+				nodeRef.current = node;
+				setNodeRef(node);
+			}}
+			style={{
+				transform: CSS.Transform.toString(transform),
+				transition,
+			}}
+			className={
+				isDragging
+					? "slot__draggable slot--dragging"
+					: !isCodeBlock
+						? "slot__draggable"
+						: undefined
+			}
+			{...attributes}
+			{...listeners}
+		>
+			<Slot
+				index={index}
+				option={slot.option}
+				unit={slot.unit}
+				calc={slot.calc}
+				onDelete={onDelete}
+				isCodeBlock={isCodeBlock}
+			/>
+		</div>
+	);
+};
+
 export const SlotWrapper = ({ slots, isCodeBlock }: SlotWrapperProps) => {
-	const [dragFrom, setDragFrom] = useState<number | null>(null);
-	const [slotsState, setSlotsState] = useState<
-		(SlotConfig & { uuid?: string })[] | undefined
-	>(() => slots?.map((slot) => ({ ...slot, uuid: uuidv4() })));
+	const [slotsState, setSlotsState] = useState<SlotWithUuid[] | undefined>(
+		() => slots?.map((slot) => ({ ...slot, uuid: uuidv4() })),
+	);
 
 	// Create refs for each slot to avoid findDOMNode warning
-	const nodeRefs = useRef<{ [key: string]: React.RefObject<HTMLDivElement> }>(
-		{},
+	const nodeRefs = useRef<{
+		[key: string]: React.MutableRefObject<HTMLDivElement | null>;
+	}>({});
+
+	const sensors = useSensors(
+		// The distance threshold keeps plain clicks (menu/delete buttons)
+		// from starting a drag.
+		useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+		useSensor(KeyboardSensor, {
+			coordinateGetter: sortableKeyboardCoordinates,
+		}),
 	);
 
 	const updateSlots = () => {
@@ -47,7 +126,6 @@ export const SlotWrapper = ({ slots, isCodeBlock }: SlotWrapperProps) => {
 			(_, i) => i !== index,
 		);
 
-		// Update indexes after filtering
 		newSlots.forEach((slot, i) => {
 			slot.index = i;
 		});
@@ -56,36 +134,14 @@ export const SlotWrapper = ({ slots, isCodeBlock }: SlotWrapperProps) => {
 			state.plugin.data.settings.sidebarConfig.slots = newSlots;
 		}
 
-		// Call quietSave to persist changes
 		void state.plugin.quietSave();
 
-		// Fix: Filter by uuid instead of index to maintain proper transition
+		// Filter by uuid instead of index to maintain proper transition
 		setSlotsState((prevSlots) => {
 			if (!prevSlots) return prevSlots;
 			const slotToDelete = prevSlots[index];
 			return prevSlots.filter((slot) => slot.uuid !== slotToDelete.uuid);
 		});
-	};
-
-	const handleDrop = (toIndex: number) => {
-		if (dragFrom === null || dragFrom === toIndex) {
-			setDragFrom(null);
-			return;
-		}
-		const reordered = moveSlot(
-			state.plugin.data.settings.sidebarConfig.slots,
-			dragFrom,
-			toIndex,
-		);
-		reordered.forEach((slot, i) => {
-			slot.index = i;
-		});
-		state.plugin.data.settings.sidebarConfig.slots = reordered;
-		void state.plugin.quietSave();
-		setSlotsState((prev) =>
-			prev ? moveSlot(prev, dragFrom, toIndex) : prev,
-		);
-		setDragFrom(null);
 	};
 
 	const handleAddClick = () => {
@@ -109,71 +165,84 @@ export const SlotWrapper = ({ slots, isCodeBlock }: SlotWrapperProps) => {
 			state.plugin.data.settings.sidebarConfig.slots = updatedSlots;
 		}
 
-		// Call quietSave to persist changes
 		void state.plugin.quietSave();
 
-		// Update state with new UUID for the new slot
 		setSlotsState([...(slotsState || []), { ...newSlot, uuid: uuidv4() }]);
 	};
 
 	// Create or get ref for each slot
 	const getNodeRef = (uuid: string) => {
 		if (!nodeRefs.current[uuid]) {
-			nodeRefs.current[uuid] = React.createRef<HTMLDivElement>();
+			nodeRefs.current[uuid] = { current: null };
 		}
 		return nodeRefs.current[uuid];
 	};
 
+	// Move only on drop: reordering the array mid-drag resets the
+	// dragged item's transform, making it flash to its new spot before
+	// snapping back to the pointer. dnd-kit shifts the siblings live
+	// via transforms instead, so the array stays stable while dragging.
+	const handleDragEnd = ({ active, over }: DragEndEvent) => {
+		if (!over || active.id === over.id) return;
+		const from = slotsState?.findIndex((slot) => slot.uuid === active.id);
+		const to = slotsState?.findIndex((slot) => slot.uuid === over.id);
+		if (from === undefined || to === undefined || from < 0 || to < 0) {
+			return;
+		}
+		const reordered = moveSlot(
+			state.plugin.data.settings.sidebarConfig.slots,
+			from,
+			to,
+		);
+		reordered.forEach((slot, i) => {
+			slot.index = i;
+		});
+		state.plugin.data.settings.sidebarConfig.slots = reordered;
+		void state.plugin.quietSave();
+		setSlotsState((prev) => (prev ? moveSlot(prev, from, to) : prev));
+	};
+
 	return (
-		<div className="slot__section">
-			<TransitionGroup className="slot__list">
-				{slotsState?.map((slot, i) => {
-					const nodeRef = getNodeRef(slot.uuid!);
-					return (
-						<CSSTransition
-							key={slot.uuid}
-							timeout={500}
-							classNames="slot-fade"
-							unmountOnExit
-							nodeRef={nodeRef}
-						>
-							<div
-								ref={nodeRef}
-								draggable={!isCodeBlock}
-								onDragStart={() => setDragFrom(i)}
-								onDragEnd={() => setDragFrom(null)}
-								onDragOver={(event) => {
-									if (!isCodeBlock) event.preventDefault();
-								}}
-								onDrop={(event) => {
-									event.preventDefault();
-									handleDrop(i);
-								}}
-							>
-								<Slot
-									index={i}
-									option={slot.option}
-									unit={slot.unit}
-									calc={slot.calc}
-									onDelete={handleDeleteClick}
-									isCodeBlock={isCodeBlock}
-								/>
-							</div>
-						</CSSTransition>
-					);
-				})}
-			</TransitionGroup>
-			{!isCodeBlock && (
-				<button
-					className="KTR-add-slot-button"
-					onClick={handleAddClick}
-					disabled={
-						slotsState && slotsState?.length >= 10 ? true : false
-					}
+		<DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+			<div className="slot__section">
+				<SortableContext
+					items={slotsState?.map((slot) => slot.uuid!) ?? []}
+					strategy={verticalListSortingStrategy}
 				>
-					+ ADD NEW SLOT
-				</button>
-			)}
-		</div>
+					<TransitionGroup className="slot__list">
+						{slotsState?.map((slot, i) => (
+							<CSSTransition
+								key={slot.uuid}
+								timeout={500}
+								classNames="slot-fade"
+								unmountOnExit
+								nodeRef={getNodeRef(slot.uuid!)}
+							>
+								<SortableSlotContent
+									slot={slot}
+									index={i}
+									isCodeBlock={isCodeBlock}
+									nodeRef={getNodeRef(slot.uuid!)}
+									onDelete={handleDeleteClick}
+								/>
+							</CSSTransition>
+						))}
+					</TransitionGroup>
+				</SortableContext>
+				{!isCodeBlock && (
+					<button
+						className="KTR-add-slot-button"
+						onClick={handleAddClick}
+						disabled={
+							slotsState && slotsState?.length >= 10
+								? true
+								: false
+						}
+					>
+						+ ADD NEW SLOT
+					</button>
+				)}
+			</div>
+		</DndContext>
 	);
 };

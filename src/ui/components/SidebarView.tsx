@@ -39,6 +39,11 @@ export const KTRView = ({ plugin }: KTRView) => {
 		undefined,
 	);
 
+	const toggleFilterByHeatmapDay = () => {
+		if (filterByHeatmapDay) setEntriesDate(undefined);
+		setFilterByHeatmapDay((prev) => !prev);
+	};
+
 	const updateData = () => {
 		setHeatmapConfigState(plugin.data.settings.heatmapConfig);
 
@@ -66,7 +71,7 @@ export const KTRView = ({ plugin }: KTRView) => {
 	return (
 		<div
 			className={`
-			sideBarView 
+			sideBarView
 			`}
 		>
 			<KeyProvider>
@@ -80,23 +85,15 @@ export const KTRView = ({ plugin }: KTRView) => {
 						}
 					/>
 				)}
-				{showHeatmap && showEntries && (
-					<button
-						className="KTR-min-button"
-						aria-pressed={filterByHeatmapDay}
-						onClick={() => {
-							setFilterByHeatmapDay((prev) => {
-								if (prev) setEntriesDate(undefined);
-								return !prev;
-							});
-						}}
-					>
-						{filterByHeatmapDay
-							? "Filtering entries by heatmap day"
-							: "Filter entries by heatmap day"}
-					</button>
+				{showEntries && (
+					<Entries
+						date={entriesDate}
+						filterByHeatmapDay={filterByHeatmapDay}
+						onToggleFilterByHeatmapDay={
+							showHeatmap ? toggleFilterByHeatmapDay : undefined
+						}
+					/>
 				)}
-				{showEntries && <Entries date={entriesDate} />}
 			</KeyProvider>
 		</div>
 	);

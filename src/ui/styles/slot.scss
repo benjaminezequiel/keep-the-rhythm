@@ -25,6 +25,17 @@
 	position: relative;
 }
 
+.slot__draggable {
+	cursor: grab;
+	touch-action: none;
+}
+
+.slot--dragging {
+	cursor: grabbing;
+	z-index: 1;
+	// opacity: 0.6;
+}
+
 .slot__list {
 	box-sizing: border-box;
 	width: 100%;
@@ -75,17 +86,24 @@
 	z-index: 99;
 }
 
+// Rendered in a portal on document.body (see Slot.tsx), so it floats
+// over the page instead of being clipped by the slot's overflow:hidden
+// or pushing the slot's contents around. top/left are set inline from
+// the trigger button's rect; this only supplies the floating chrome.
 .slot__menu {
-	position: relative;
+	position: fixed;
 	z-index: 100;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	margin-top: 8px;
+	width: min(280px, calc(100vw - 16px));
+	max-height: calc(100dvh - 16px);
+	overflow-y: auto;
 	padding: 6px;
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
 	background: var(--background-primary);
+	box-shadow: 0 2px 8px -1px rgba(0, 0, 0, 0.5);
 }
 
 .slot__menu-title {
@@ -105,6 +123,35 @@
 	}
 
 	&.is-active {
+		font-weight: var(--font-bold);
+		background: var(--background-modifier-hover);
+	}
+}
+
+.slot__menu-toggle {
+	display: flex;
+	gap: 2px;
+	padding: 2px;
+	background: var(--background-secondary);
+	border-radius: var(--radius-s);
+}
+
+.slot__menu-toggle-option {
+	flex: 1 1 0;
+	text-align: center;
+	padding: 4px 6px;
+	border-radius: calc(var(--radius-s) - 2px);
+	cursor: pointer;
+	color: var(--text-muted);
+
+	&:hover {
+		color: var(--text-normal);
+		background: var(--background-modifier-hover);
+	}
+
+	&.is-active {
+		background: var(--interactive-accent);
+		color: var(--text-on-accent);
 		font-weight: var(--font-bold);
 	}
 }
@@ -153,7 +200,7 @@
 	font-size: var(--font-smaller);
 }
 
-/** 
+/**
 * SLOT ANIMATIONS
 */
 .slot-fade-enter-active {

@@ -15,6 +15,14 @@ import type { EntryFilter } from "@/core/codeBlocks";
 interface EntriesProps {
 	date?: string;
 	filters?: EntryFilter[];
+	/** Whether heatmap clicks currently filter these entries by day. */
+	filterByHeatmapDay?: boolean;
+	/**
+	 * When set (sidebar only, where a heatmap sits above the entries),
+	 * renders the heatmap-day filter toggle in the header. Code-block
+	 * entries have no heatmap to click, so they omit it.
+	 */
+	onToggleFilterByHeatmapDay?: () => void;
 }
 
 const matchesFilters = (entry: DailyActivity, filters?: EntryFilter[]) => {
@@ -28,7 +36,12 @@ const matchesFilters = (entry: DailyActivity, filters?: EntryFilter[]) => {
 	});
 };
 
-export const Entries = ({ date, filters }: EntriesProps) => {
+export const Entries = ({
+	date,
+	filters,
+	filterByHeatmapDay = false,
+	onToggleFilterByHeatmapDay,
+}: EntriesProps) => {
 	const [unit, setUnit] = useState<Unit>(
 		state.plugin.data.settings.preferredUnit ?? Unit.WORD,
 	);
@@ -137,6 +150,27 @@ export const Entries = ({ date, filters }: EntriesProps) => {
 							onMouseDown={addManualEntry}
 						/>
 					</Tooltip>
+					{onToggleFilterByHeatmapDay && (
+						<Tooltip
+							content={
+								filterByHeatmapDay
+									? "Filtering entries by heatmap day — click to stop"
+									: "Filter entries by heatmap day"
+							}
+						>
+							<button
+								className={`todayEntries__heatmap-filter${
+									filterByHeatmapDay
+										? " todayEntries__heatmap-filter--active"
+										: ""
+								}`}
+								aria-pressed={filterByHeatmapDay}
+								aria-label="Filter entries by heatmap day"
+								ref={(el) => el && setIcon(el, "calendar-days")}
+								onMouseDown={onToggleFilterByHeatmapDay}
+							/>
+						</Tooltip>
+					)}
 					<Tooltip content="Toggle Unit">
 						<button
 							className="todayEntries__entry-unit"
