@@ -12,7 +12,9 @@
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
 		"check": "tsc --noEmit --skipLibCheck && eslint .",
-		"lint:obsidian": "npx eslint . -f unix | grep obsidianmd ; echo \"exit: $?\""
+		"lint:obsidian": "npx eslint . -f unix | grep obsidianmd ; echo \"exit: $?\"",
+		"atlas:generate": "node scripts/atlas/generate_atlas.mjs --write",
+		"atlas:check": "node scripts/atlas/generate_atlas.mjs --check"
 	},
 	"keywords": [],
 	"author": "",
