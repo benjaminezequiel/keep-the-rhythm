@@ -56,9 +56,13 @@ export async function getTotalValueByDate(
 // invalidate on REFRESH_EVERYTHING (sync, deletes, renames, manual entries
 // for past dates all emit it). Ranges including today are never cached (2.1).
 const pastRangeCache = new Map<string, number>();
+// Bumped on every invalidation: a scan that started before an
+// invalidation must not write its pre-write total back into the cache.
+let pastRangeCacheGeneration = 0;
 
 export function clearPastRangeCache() {
 	pastRangeCache.clear();
+	pastRangeCacheGeneration++;
 }
 state.on(EVENTS.REFRESH_EVERYTHING, clearPastRangeCache);
 
@@ -73,6 +77,34 @@ async function sumRange(startDate: string, endDate: string, unit: Unit) {
 	);
 }
 
+// Scans, caches, and re-scans if an invalidation landed mid-scan, so the
+// caller that started before the invalidation still returns fresh data.
+// Retries are bounded: under a burst of invalidations the caller returns
+// the latest scan (possibly slightly stale, never cached) instead of
+// starving forever.
+const MAX_CACHE_RETRIES = 3;
+
+async function sumRangeCached(
+	startDate: string,
+	endDate: string,
+	unit: Unit,
+	cacheKey: string,
+): Promise<number> {
+	for (let attempt = 0; ; attempt++) {
+		const generation = pastRangeCacheGeneration;
+		const value = await sumRange(startDate, endDate, unit);
+		if (
+			generation === pastRangeCacheGeneration ||
+			attempt >= MAX_CACHE_RETRIES
+		) {
+			if (generation === pastRangeCacheGeneration) {
+				pastRangeCache.set(cacheKey, value);
+			}
+			return value;
+		}
+	}
+}
+
 export async function getTotalValueInDateRange(
 	startDate: string,
 	endDate: string,
@@ -85,20 +117,28 @@ export async function getTotalValueInDateRange(
 			.subtract(1, "day")
 			.format("YYYY-MM-DD");
 		const cacheKey = `${startDate}|${pastEnd}|${unit}`;
-		let past = pastRangeCache.get(cacheKey);
-		if (past === undefined) {
-			past = await sumRange(startDate, pastEnd, unit);
-			pastRangeCache.set(cacheKey, past);
+		// The generation check spans both fetches: an edit landing during
+		// the today fetch must not pair a stale past part with fresh today.
+		for (let attempt = 0; ; attempt++) {
+			const generation = pastRangeCacheGeneration;
+			const past =
+				pastRangeCache.get(cacheKey) ??
+				(await sumRangeCached(startDate, pastEnd, unit, cacheKey));
+			const total =
+				past + (await getTotalValueByDate(state.today, unit));
+			if (
+				generation === pastRangeCacheGeneration ||
+				attempt >= MAX_CACHE_RETRIES
+			) {
+				return total;
+			}
 		}
-		return past + (await getTotalValueByDate(state.today, unit));
 	}
 	if (endDate < state.today) {
 		const cacheKey = `${startDate}|${endDate}|${unit}`;
 		const cached = pastRangeCache.get(cacheKey);
 		if (cached !== undefined) return cached;
-		const value = await sumRange(startDate, endDate, unit);
-		pastRangeCache.set(cacheKey, value);
-		return value;
+		return sumRangeCached(startDate, endDate, unit, cacheKey);
 	}
 	return sumRange(startDate, endDate, unit);
 }
@@ -211,6 +251,22 @@ export function sumLast24Hours(
 }
 
 let vaultCountInFlight: Promise<void> | null = null;
+// Paths already read by the running scan, and deltas typed into them
+// during the scan (their cached content was already captured, so the
+// final totals must include the deltas rather than the stale reads).
+let scanReadPaths: Set<string> | null = null;
+let scanPendingDelta = { words: 0, chars: 0 };
+
+/** Records a typing delta against a running whole-vault scan, if any. */
+export function noteVaultCountEdit(
+	filePath: string,
+	wordsAdded: number,
+	charsAdded: number,
+) {
+	if (!scanReadPaths?.has(filePath)) return;
+	scanPendingDelta.words += wordsAdded;
+	scanPendingDelta.chars += charsAdded;
+}
 
 async function recalculateWholeVaultCount(
 	vault: Vault,
@@ -221,18 +277,26 @@ async function recalculateWholeVaultCount(
 	const files = vault.getMarkdownFiles();
 	let wordSum = 0;
 	let charSum = 0;
-
-	for (let i = 0; i < files.length; i++) {
-		const fileContent = await vault.cachedRead(files[i]);
-		const [fileWordCount, fileCharCount] =
-			await getFileWordAndCharCount(fileContent, enabledLanguages);
-		wordSum += fileWordCount;
-		charSum += fileCharCount;
-		// Yield to the UI periodically during the scan.
-		if (i % 25 === 24) {
-			await new Promise((resolve) => window.setTimeout(resolve, 0));
+	scanReadPaths = new Set();
+	scanPendingDelta = { words: 0, chars: 0 };
+	try {
+		for (let i = 0; i < files.length; i++) {
+			const fileContent = await vault.cachedRead(files[i]);
+			const [fileWordCount, fileCharCount] =
+				await getFileWordAndCharCount(fileContent, enabledLanguages);
+			wordSum += fileWordCount;
+			charSum += fileCharCount;
+			scanReadPaths.add(files[i].path);
+			// Yield to the UI periodically during the scan.
+			if (i % 25 === 24) {
+				await new Promise((resolve) => window.setTimeout(resolve, 0));
+			}
 		}
+	} finally {
+		scanReadPaths = null;
 	}
+	wordSum += scanPendingDelta.words;
+	charSum += scanPendingDelta.chars;
 	state.plugin.data.stats.wholeVaultWordCount = wordSum;
 	state.plugin.data.stats.wholeVaultCharCount = charSum;
 }

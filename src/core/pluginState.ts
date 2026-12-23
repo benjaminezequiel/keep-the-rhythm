@@ -1,6 +1,6 @@
 import { DailyActivity } from "@/db/types";
 import { formatDate } from "@/utils/dateUtils";
-import KeepTheRhythm from "@/main";
+import type KeepTheRhythm from "@/main";
 
 export const EVENTS = {
 	/**

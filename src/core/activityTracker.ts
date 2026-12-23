@@ -13,6 +13,11 @@ const inFlight = new Map<string, Promise<DailyActivity>>();
 
 const lastCounts = new Map<string, Counts>();
 
+// Bumped by applyManualDelta after the DB write lands. A resolveActivity
+// whose read started before the bump re-reads, so the stale pre-delta
+// snapshot is never installed over a manual delta.
+const generations = new Map<string, number>();
+
 const keyFor = (filePath: string, date: string = state.today) =>
 	`${date}:${filePath}`;
 
@@ -47,9 +52,23 @@ export async function resolveActivity(
 	const pending = inFlight.get(key);
 	if (pending) return pending;
 
+	const generation = generations.get(key) ?? 0;
+	const holder: { promise?: Promise<DailyActivity> } = {};
 	const promise = (async () => {
-		const activity = await getExistingOrCreateNewEntry(file, state.today);
-		activities.set(key, activity);
+		let activity = await getExistingOrCreateNewEntry(file, state.today);
+		// A manual delta may have landed in the DB while the read was in
+		// flight; re-read so the installed snapshot includes it.
+		for (
+			let attempts = 0;
+			attempts < 3 && (generations.get(key) ?? 0) !== generation;
+			attempts++
+		) {
+			activity = await getExistingOrCreateNewEntry(file, state.today);
+		}
+
+		if (inFlight.get(key) === holder.promise) {
+			activities.set(key, activity);
+		}
 
 		if (!lastCounts.has(key)) {
 			lastCounts.set(key, await readCounts(file));
@@ -58,6 +77,7 @@ export async function resolveActivity(
 		return activity;
 	})().finally(() => inFlight.delete(key));
 
+	holder.promise = promise;
 	inFlight.set(key, promise);
 	return promise;
 }
@@ -103,7 +123,9 @@ export function applyManualDelta(
 	wordsDelta: number,
 	charsDelta: number,
 ) {
-	const cached = activities.get(keyFor(filePath, date));
+	const key = keyFor(filePath, date);
+	generations.set(key, (generations.get(key) ?? 0) + 1);
+	const cached = activities.get(key);
 	if (!cached) return;
 	if (!cached.changes) cached.changes = [];
 	const existing = cached.changes.find((e) => e.timeKey === timeKey);

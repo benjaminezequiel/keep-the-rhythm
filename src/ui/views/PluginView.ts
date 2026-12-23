@@ -1,5 +1,5 @@
 import { ItemView, WorkspaceLeaf } from "obsidian";
-import KeepTheRhythm from "../../main";
+import type KeepTheRhythm from "../../main";
 import * as React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { KTRView } from "../components/SidebarView";

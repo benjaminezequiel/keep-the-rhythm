@@ -1,4 +1,4 @@
-import { getByPath, setByPath } from "./SettingsTab";
+import { getByPath, setByPath } from "./SettingSchema";
 import { SettingItem } from "./SettingSchema";
 import { Setting } from "obsidian";
 import { ColorConfig, HeatmapColorModes, Language } from "@/defs/types";

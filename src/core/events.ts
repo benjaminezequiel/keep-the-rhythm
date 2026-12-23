@@ -1,6 +1,10 @@
-import KeepTheRhythm from "../main";
+import type KeepTheRhythm from "../main";
 import { TargetCount, Unit } from "@/defs/types";
-import { getActivtityForFile, getCurrentCount } from "@/db/queries";
+import {
+	getActivtityForFile,
+	getCurrentCount,
+	noteVaultCountEdit,
+} from "@/db/queries";
 import { EVENTS, state } from "./pluginState";
 import { getDB } from "../db/db";
 import { DailyActivity, TimeEntry } from "@/db/types";
@@ -64,6 +68,10 @@ export async function handleEditorChange(
 		if (state.plugin.data.stats.wholeVaultCharCount !== undefined) {
 			state.plugin.data.stats.wholeVaultCharCount += charsAdded;
 		}
+		// While a scan is running the totals are still undefined, so the
+		// increments above are skipped; record the delta against the scan
+		// instead, or it is lost when the scan's stale reads are assigned.
+		noteVaultCountEdit(file.path, wordsAdded, charsAdded);
 	}
 
 	/**
@@ -152,7 +160,9 @@ async function flushChangesToDB(activity: DailyActivity) {
 	// schedule the save only now, after the flush. Without this, typing
 	// alone never reached data.json until unload or a streak change (3.1).
 	state.plugin.quietSave();
-	void checkStreak();
+	// Awaited so unload (flushNow -> flush) persists any streak change
+	// from this flush before the writer is flushed and the DB closed.
+	await checkStreak();
 	state.emit(EVENTS.REFRESH_TODAY);
 }
 
@@ -187,9 +197,9 @@ async function checkStreak() {
 	const goal = state.plugin.data?.settings?.dailyWritingGoal || 500;
 
 	if (writtenToday >= goal) {
-		void state.plugin.updateCurrentStreak(true);
+		await state.plugin.updateCurrentStreak(true);
 	} else {
-		void state.plugin.updateCurrentStreak(false);
+		await state.plugin.updateCurrentStreak(false);
 	}
 }
 
@@ -223,7 +233,19 @@ export async function handleFileDelete(file: TFile) {
 					.dailyActivity.where("[date+filePath]")
 					.equals([state.today, file.path])
 					.modify((row) => {
-						row.changes = [...(row.changes ?? []), change];
+						// Merge into the same timeKey entry instead of
+						// appending a duplicate: flushChangesToDB merges
+						// by timeKey, so a duplicate would collapse and
+						// lose the earlier delta.
+						const entry = (row.changes ?? []).find(
+							(e) => e.timeKey === change.timeKey,
+						);
+						if (entry) {
+							entry.w += change.w;
+							entry.c += change.c;
+						} else {
+							row.changes = [...(row.changes ?? []), change];
+						}
 					});
 			} else if (words !== 0 || chars !== 0) {
 				await getDB().dailyActivity.add({

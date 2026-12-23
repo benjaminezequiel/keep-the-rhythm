@@ -1,7 +1,7 @@
 import Dexie from "dexie";
 import { state } from "@/core/pluginState";
 import { DailyActivity } from "./types";
-import { getVaultKey, hashString } from "@/utils/utils";
+import { getVaultKey, hashString } from "@/utils/vaultKey";
 
 class KTRDatabase extends Dexie {
 	dailyActivity!: Dexie.Table<DailyActivity, number>;
@@ -26,8 +26,12 @@ let dbInstance: KTRDatabase | null = null;
 export async function initDatabase() {
 	if (!dbInstance) {
 		dbInstance = new KTRDatabase(getVaultKey(state.plugin.app.vault));
-		await getDB().dailyActivity.clear();
 	}
+	// Always clear: a re-onload may run before the previous unload's
+	// cleanupOnUnload reaches closeDB(), and initializeDataFromJSON only
+	// bulkPuts rows from data.json — stale rows would survive and be
+	// written back by the next save.
+	await getDB().dailyActivity.clear();
 }
 
 export function getDB(): KTRDatabase {

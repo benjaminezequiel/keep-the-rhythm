@@ -20,6 +20,80 @@ interface HeatmapProps {
 	isCodeBlock?: boolean;
 }
 
+/** Fetches and aggregates the activities for the visible cell range. */
+export async function fetchHeatmapActivities(
+	query: jsep.Expression | undefined,
+	minDateStr: string | undefined,
+	maxDateStr: string | undefined,
+	unit: Unit,
+): Promise<Record<string, number>> {
+	let results: DailyActivity[] | null;
+	let filterFn: ((entry: DailyActivity) => boolean) | null = null;
+	if (query) {
+		try {
+			filterFn = compileEvaluator(query);
+		} catch (e) {
+			console.error("Error compiling query:", e);
+		}
+	}
+
+	if (
+		query?.type == "BinaryExpression" &&
+		query?.operator === "starts_with"
+	) {
+		const rightValue = query.right;
+		const rawValue =
+			typeof rightValue === "object" &&
+			rightValue !== null &&
+			"value" in rightValue
+				? rightValue.value
+				: undefined;
+		let value = typeof rawValue === "string" ? rawValue : undefined;
+		if (value !== undefined && minDateStr && maxDateStr) {
+			value = value.startsWith("/") ? value.substring(1) : value;
+			// The [filePath+date] index stores date as a string, and a
+			// compound between() cannot constrain the date on the upper
+			// bound (any "prefix/..." < "prefix\uffff"), so range-filter
+			// the string dates after the prefix scan (2.3).
+			results = await getDB()
+				.dailyActivity.where("filePath")
+				.between(value, value + "\uffff", true, true)
+				.filter(
+					(entry) =>
+						entry.date >= minDateStr && entry.date <= maxDateStr,
+				)
+				.toArray();
+		} else {
+			results = [];
+		}
+	} else if (query && filterFn) {
+		// Cells cover one contiguous date range: a single between
+		// instead of anyOf() over ~364 dates (2.3).
+		results = await getDB()
+			.dailyActivity.where("date")
+			.between(minDateStr, maxDateStr, true, true)
+			.filter((entry) => {
+				return filterFn(entry);
+			})
+			.toArray();
+	} else {
+		results = await getDB()
+			.dailyActivity.where("date")
+			.between(minDateStr, maxDateStr, true, true)
+			.toArray();
+	}
+
+	const dateMap: Record<string, number> = {};
+
+	for (const entry of results) {
+		const entryValue = sumTimeEntries(entry, unit, true);
+		const valueUntilNow = dateMap[entry.date] || 0;
+		dateMap[entry.date] = valueUntilNow + entryValue;
+	}
+
+	return dateMap;
+}
+
 export const Heatmap = ({
 	heatmapConfig,
 	preferredUnit = Unit.WORD,
@@ -43,7 +117,11 @@ export const Heatmap = ({
 		[baseDateKey],
 	);
 
-	// All cell dates computed once per (weeks, baseDate) instead of per render.
+	// Without a startDate the cells anchor to today, so today's date must
+	// be a dependency: otherwise the memo freezes at the first render and
+	// the heatmap never rolls over at midnight (2.3 review).
+	const todayKey = formatDate(new Date());
+	// All cell dates computed once per (weeks, baseDate, today) instead of per render.
 	const cells = useMemo(() => {
 		const list: { week: number; day: number; dateStr: string }[] = [];
 		for (let week = 0; week < weeksToShow; week++) {
@@ -56,78 +134,14 @@ export const Heatmap = ({
 			}
 		}
 		return list;
-	}, [weeksToShow, baseDate]);
+	}, [weeksToShow, baseDate, todayKey]);
 	const minDateStr = cells[0]?.dateStr;
 	const maxDateStr = cells[cells.length - 1]?.dateStr;
 
-	const heatmapData = useLiveQuery(async () => {
-
-		let results: DailyActivity[] | null;
-		let filterFn: ((entry: DailyActivity) => boolean) | null = null;
-		if (query) {
-			try {
-				filterFn = compileEvaluator(query);
-			} catch (e) {
-				console.error("Error compiling query:", e);
-			}
-		}
-
-		if (
-			query?.type == "BinaryExpression" &&
-			query?.operator === "starts_with"
-		) {
-			const rightValue = query.right;
-			const rawValue =
-				typeof rightValue === "object" &&
-				rightValue !== null &&
-				"value" in rightValue
-					? rightValue.value
-					: undefined;
-			let value = typeof rawValue === "string" ? rawValue : undefined;
-			if (value !== undefined && minDateStr && maxDateStr) {
-				value = value.startsWith("/") ? value.substring(1) : value;
-				// The [filePath+date] index stores date as a string, and a
-				// compound between() cannot constrain the date on the upper
-				// bound (any "prefix/..." < "prefix\uffff"), so range-filter
-				// the string dates after the prefix scan (2.3).
-				results = await getDB()
-					.dailyActivity.where("filePath")
-					.between(value, value + "\uffff", true, true)
-					.filter(
-						(entry) =>
-							entry.date >= minDateStr && entry.date <= maxDateStr,
-					)
-					.toArray();
-			} else {
-				results = [];
-			}
-		} else if (query && filterFn) {
-			// Cells cover one contiguous date range: a single between
-			// instead of anyOf() over ~364 dates (2.3).
-			results = await getDB()
-				.dailyActivity.where("date")
-				.between(minDateStr, maxDateStr, true, true)
-				.filter((entry) => {
-					return filterFn(entry);
-				})
-				.toArray();
-		} else {
-			results = await getDB()
-				.dailyActivity.where("date")
-				.between(minDateStr, maxDateStr, true, true)
-				.toArray();
-		}
-
-		const dateMap: Record<string, number> = {};
-
-		for (const entry of results) {
-			const entryValue = sumTimeEntries(entry, unit, true);
-			const valueUntilNow = dateMap[entry.date] || 0;
-			dateMap[entry.date] = valueUntilNow + entryValue;
-		}
-
-		return dateMap;
-	}, [unit, weeksToShow, baseDate, query, minDateStr, maxDateStr]);
+	const heatmapData = useLiveQuery(
+		() => fetchHeatmapActivities(query, minDateStr, maxDateStr, unit),
+		[unit, weeksToShow, baseDate, query, minDateStr, maxDateStr, todayKey],
+	);
 
 	if (!heatmapData) {
 		return <div className="heatmap-loading">Loading heatmap...</div>; // Replace with spinner or skeleton
@@ -155,7 +169,7 @@ export const Heatmap = ({
 			}
 		}
 		return labels;
-	}, [weeksToShow, baseDate]);
+	}, [weeksToShow, baseDate, todayKey]);
 	const getMonthForWeek = (weekIndex: number) => {
 		let monthIndex = 0;
 		for (let index = 0; index < monthLabels.length; index++) {

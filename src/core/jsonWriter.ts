@@ -46,9 +46,18 @@ export class JsonWriter {
 			window.clearTimeout(this.maxTimer);
 			this.maxTimer = null;
 		}
-		if (!this.pending) return;
+		// Always await the in-flight write, even with nothing new pending:
+		// unload must not close the DB under a running write.
+		if (!this.pending) {
+			await this.queue;
+			return;
+		}
 		this.pending = false;
-		this.queue = this.queue.then(() => this.write());
+		// A rejected write must not poison the chain: swallow it here so the
+		// next schedule() still writes (the next attempt retries the save).
+		this.queue = this.queue
+			.then(() => this.write())
+			.catch(() => undefined);
 		await this.queue;
 	}
 

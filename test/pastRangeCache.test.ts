@@ -1,7 +1,11 @@
 import { describe, expect, it, beforeEach, afterEach } from "@jest/globals";
 import { initDatabase, closeDB, getDB } from "../src/db/db";
 import { state, EVENTS } from "../src/core/pluginState";
-import { getCurrentCount, clearPastRangeCache } from "../src/db/queries";
+import {
+	getCurrentCount,
+	getTotalValueInDateRange,
+	clearPastRangeCache,
+} from "../src/db/queries";
 import { DEFAULT_SETTINGS, Unit, TargetCount } from "../src/defs/types";
 import { formatDate } from "../src/utils/dateUtils";
 
@@ -59,6 +63,27 @@ describe("2.1 past-date range totals are cached until REFRESH_EVERYTHING", () =>
 		await new Promise((r) => window.setTimeout(r, 0));
 		// 10 + 100 (past) + 7 (today)
 		expect(await getCurrentCount(Unit.WORD, TargetCount.LAST_WEEK)).toBe(117);
+	});
+
+	it("a scan invalidated mid-flight does not write its stale total into the cache", async () => {
+		const start = daysAgo(5);
+		const end = daysAgo(2);
+		const pending = getTotalValueInDateRange(start, end, Unit.WORD);
+		// Invalidate while the scan is in flight, then change the data.
+		clearPastRangeCache();
+		await getDB().dailyActivity.add({
+			date: daysAgo(3),
+			filePath: "late.md",
+			wordCountStart: 0,
+			charCountStart: 0,
+			changes: [{ timeKey: "09:00", w: 1000, c: 5000 }],
+		});
+		// Let the first scan resolve so the retry (if any) starts after the
+		// add has committed, then check the in-flight caller itself.
+		await new Promise((r) => window.setTimeout(r, 0));
+		// 10 (3 days ago, seeded) + 1000 (added after invalidation).
+		expect(await pending).toBe(1010);
+		expect(await getTotalValueInDateRange(start, end, Unit.WORD)).toBe(1010);
 	});
 
 	it("ranges including today (CURRENT_YEAR) are never cached", async () => {

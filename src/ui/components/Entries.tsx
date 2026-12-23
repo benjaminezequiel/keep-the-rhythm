@@ -10,7 +10,7 @@ import { DailyActivity } from "../../db/types";
 import { Unit } from "../../defs/types";
 import { FileView, Notice, setIcon } from "obsidian";
 import { ManualEntryModal } from "../components/ManualEntry";
-import { EntryFilter } from "@/core/codeBlocks";
+import type { EntryFilter } from "@/core/codeBlocks";
 
 interface EntriesProps {
 	date?: string;

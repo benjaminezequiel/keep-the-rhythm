@@ -68,6 +68,9 @@ describe("3.8 fast file switching with pending flushes", () => {
 		invalidateAll();
 		closeDB();
 		jest.useRealTimers();
+		// The midnight test advances the stubbed Date; restore the real
+		// today so later tests capture the right date.
+		state.setToday();
 	});
 
 	it("three files edited within one debounce window all reach the DB exactly once", async () => {
@@ -104,6 +107,14 @@ describe("3.8 fast file switching with pending flushes", () => {
 		const rows = await rowsFor(date, "b.md");
 		expect(rows).toHaveLength(1);
 		expect(sumTimeEntries(rows[0], Unit.WORD, true)).toBe(1);
+		// A post-rename edit must be measured against the renamed file's
+		// last counts (2 words), not seeded from the editor content —
+		// otherwise the delta is 0 and the word is lost.
+		await handleEditorChange(editor("one two three"), infoFor(renamed), plugin);
+		await flushNow();
+		const after = await rowsFor(date, "b.md");
+		expect(after).toHaveLength(1);
+		expect(sumTimeEntries(after[0], Unit.WORD, true)).toBe(2);
 	});
 
 	it("delete while a flush is pending keeps the pending delta, then applies the removal", async () => {
@@ -119,6 +130,38 @@ describe("3.8 fast file switching with pending flushes", () => {
 		const rows = await rowsFor(date, "a.md");
 		expect(rows).toHaveLength(1);
 		expect(sumTimeEntries(rows[0], Unit.WORD, true)).toBe(-1);
+		// Recreate the file with one word and type nothing new: the stale
+		// lastCounts (2 words) must be gone, or this writes a phantom -1.
+		await handleEditorChange(editor("one"), infoFor(files["a.md"]), plugin);
+		await flushNow();
+		const recreated = await rowsFor(date, "a.md");
+		expect(recreated).toHaveLength(1);
+		expect(sumTimeEntries(recreated[0], Unit.WORD, true)).toBe(-1);
+	});
+
+	it("unload flushes a pending delta before the debounce fires", async () => {
+		const { files } = makePlugin({ "a.md": "one" });
+		await handleEditorChange(editor("one"), infoFor(files["a.md"]), state.plugin);
+		await handleEditorChange(editor("one two"), infoFor(files["a.md"]), state.plugin);
+
+		const { default: KeepTheRhythm } = await import("../src/main");
+		const plugin = new KeepTheRhythm(state.plugin.app, {} as never);
+		plugin.data = {
+			schema: "0.2",
+			settings: { ...DEFAULT_SETTINGS, backupConfig: { enabled: false, maxNumberOfBackups: 5, folderPath: ".keep-the-rhythm" } },
+			stats: { dailyActivity: [], daysWithCompletedGoal: [] },
+		};
+		state.setPlugin(plugin);
+		await (
+			plugin as unknown as { cleanupOnUnload: () => Promise<void> }
+		).cleanupOnUnload();
+		// cleanupOnUnload flushes the DB, then the writer saves
+		// data.json from the DB before closeDB() — so the saved stats
+		// must already contain the pending +1. Without the flushNow
+		// await, this would be empty.
+		const saved = plugin.data.stats?.dailyActivity ?? [];
+		expect(saved).toHaveLength(1);
+		expect(sumTimeEntries(saved[0], Unit.WORD, true)).toBe(1);
 	});
 
 	it("midnight rollover while a flush is pending keeps each day's delta on its own date", async () => {

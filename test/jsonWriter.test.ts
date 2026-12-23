@@ -74,16 +74,53 @@ describe("JsonWriter (1.4)", () => {
 		await Promise.resolve();
 		expect(write).not.toHaveBeenCalled();
 		jest.advanceTimersByTime(1);
-		await Promise.resolve();
-		await Promise.resolve();
+		for (let i = 0; i < 5; i++) await Promise.resolve();
 		expect(write).toHaveBeenCalledTimes(1);
 		// A fresh schedule after the forced write starts a new window.
 		writer.schedule();
 		jest.advanceTimersByTime(1000);
-		await Promise.resolve();
-		await Promise.resolve();
+		for (let i = 0; i < 5; i++) await Promise.resolve();
 		expect(write).toHaveBeenCalledTimes(2);
 		jest.useRealTimers();
+	});
+
+	it("a rejected write does not poison later flushes", async () => {
+		const write = jest
+			.fn<() => Promise<void>>()
+			.mockRejectedValueOnce(new Error("disk"))
+			.mockResolvedValue(undefined);
+		const writer = new JsonWriter(write, 1000);
+		writer.schedule();
+		await writer.flush();
+		expect(write).toHaveBeenCalledTimes(1);
+		writer.schedule();
+		await writer.flush();
+		expect(write).toHaveBeenCalledTimes(2);
+	});
+
+	it("a second flush waits for a write already in flight", async () => {
+		let release!: () => void;
+		const write = jest.fn(
+			() =>
+				new Promise<void>((resolve) => {
+					release = resolve;
+				}),
+		);
+		const writer = new JsonWriter(write, 1000);
+		writer.schedule();
+		const first = writer.flush();
+		let secondDone = false;
+		const second = writer.flush().then(() => {
+			secondDone = true;
+		});
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(secondDone).toBe(false);
+		release();
+		await first;
+		await second;
+		expect(secondDone).toBe(true);
+		expect(write).toHaveBeenCalledTimes(1);
 	});
 
 	it("flush with nothing pending does not write", async () => {

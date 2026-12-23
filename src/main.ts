@@ -42,6 +42,22 @@ import { updateStreakDays } from "@/core/streak";
 
 const moment = _moment as unknown as typeof _moment.default;
 
+// Obsidian calls onload/onunload without awaiting them, so a fast
+// disable/enable can interleave a new onload with a still-running
+// unload (or a second unload with the first). The DB-touching part of
+// onload and cleanupOnUnload run through this chain so they execute
+// strictly in call order and never overlap.
+let lifecycleChain: Promise<void> = Promise.resolve();
+
+function enqueueLifecycle<T>(task: () => Promise<T>): Promise<T> {
+	const run = lifecycleChain.then(task, task);
+	lifecycleChain = run.then(
+		() => undefined,
+		() => undefined,
+	);
+	return run;
+}
+
 export default class KeepTheRhythm extends Plugin {
 	data: PluginData = {
 		schema: "0.2",
@@ -55,20 +71,13 @@ export default class KeepTheRhythm extends Plugin {
 
 	private jsonWriter = new JsonWriter(() => this.saveDataToJSON(), 1000, 10000);
 
-	async onload() {
+	/** Loads data.json into the DB. Runs through enqueueLifecycle so it
+	 * never overlaps a cleanupOnUnload. Returns the pre-mutation snapshot
+	 * for the deferred backup. */
+	private async loadInitialData(): Promise<PluginData | null> {
 		state.setPlugin(this);
 		await initDatabase();
 
-		this.registerInterval(
-			window.setInterval(() => {
-				checkDayChange();
-			}, 30_000),
-		);
-		this.registerDomEvent(document, "visibilitychange", () =>
-			checkDayChange(),
-		);
-
-		/////////
 		const loadedData =
 			(await this.loadData()) as unknown as PluginData | null;
 		// Freeze the original contents before any mutation, migration or save.
@@ -84,23 +93,6 @@ export default class KeepTheRhythm extends Plugin {
 				console.error("KTR Error trying to create backup: ", err);
 			}
 		}
-
-		// Backups and staleness checks are file I/O not needed before the
-		// workspace is ready; deferring them keeps onload (and the first
-		// keystroke) off the critical path. Data loading itself stays in
-		// onload because early edits depend on it (2.4).
-		this.app.workspace.onLayoutReady(() => {
-			void (async () => {
-				if (originalData) {
-					try {
-						await this.backupDataToVaultFolder(originalData);
-					} catch (err) {
-						console.error("KTR Error trying to create backup: ", err);
-					}
-				}
-				await this.checkVaultCountStaleness();
-			})();
-		});
 
 		/** Data is only loaded into dexie if it's the correct schema */
 		if (
@@ -125,6 +117,44 @@ export default class KeepTheRhythm extends Plugin {
 		}
 
 		await this.saveData(this.data);
+		return originalData;
+	}
+
+	async onload() {
+		// Serialized against any in-flight cleanupOnUnload: initDatabase's
+		// clear must never run while a previous unload is flushing.
+		const originalData = await enqueueLifecycle(() =>
+			this.loadInitialData(),
+		);
+
+		this.registerInterval(
+			window.setInterval(() => {
+				checkDayChange();
+			}, 30_000),
+		);
+		this.registerDomEvent(document, "visibilitychange", () =>
+			checkDayChange(),
+		);
+
+		// Backups and staleness checks are file I/O not needed before the
+		// workspace is ready; deferring them keeps onload (and the first
+		// keystroke) off the critical path. Data loading itself stays in
+		// onload because early edits depend on it (2.4). Registered only
+		// after initialization: onLayoutReady fires immediately when the
+		// layout is already ready, and checkVaultCountStaleness must read
+		// a populated DB and the loaded stats.
+		this.app.workspace.onLayoutReady(() => {
+			void (async () => {
+				if (originalData) {
+					try {
+						await this.backupDataToVaultFolder(originalData);
+					} catch (err) {
+						console.error("KTR Error trying to create backup: ", err);
+					}
+				}
+				await this.checkVaultCountStaleness();
+			})();
+		});
 
 		// #endregion
 
@@ -420,14 +450,39 @@ export default class KeepTheRhythm extends Plugin {
 	}
 
 	private async cleanupOnUnload(): Promise<void> {
-		await events.flushNow();
+		// Serialized through the same chain as loadInitialData, and every
+		// step is guarded so a failing flush/backup/close neither skips
+		// the remaining cleanup nor rejects the chain.
+		await enqueueLifecycle(async () => {
+			try {
+				await events.flushNow();
+			} catch (err) {
+				console.error("KTR Error flushing changes on unload:", err);
+			}
 
-		// Flush pending debounced saves instead of discarding them.
-		await this.jsonWriter.flush();
-		await this.backupDataToVaultFolder(this.data);
+			// Flush pending debounced saves instead of discarding them.
+			try {
+				await this.jsonWriter.flush();
+			} catch (err) {
+				console.error("KTR Error flushing saves on unload:", err);
+			}
+			try {
+				await this.backupDataToVaultFolder(this.data);
+			} catch (err) {
+				console.error("KTR Error creating backup on unload:", err);
+			}
 
-		invalidateAll();
-		closeDB();
+			try {
+				invalidateAll();
+			} catch (err) {
+				console.error("KTR Error invalidating caches on unload:", err);
+			}
+			try {
+				closeDB();
+			} catch (err) {
+				console.error("KTR Error closing DB on unload:", err);
+			}
+		});
 	}
 
 	// #endregion

@@ -1,3 +1,5 @@
+import type { Settings } from "@/defs/types";
+
 export interface SettingItem {
 	key: string;
 	type: "toggle" | "number" | "dropdown" | "date" | "custom";
@@ -17,6 +19,45 @@ export interface SettingsSection {
 export type SettingsSchema = {
 	sections: SettingsSection[];
 };
+
+export function getByPath(obj: Settings, path: string): unknown {
+	return path.split(".").reduce<unknown>((acc, key) => {
+		if (typeof acc !== "object" || acc === null) return undefined;
+		return (acc as Record<string, unknown>)[key];
+	}, obj);
+}
+
+// This has to change the whole object cause mutating nested properties won't trigger rerenders for the relevant components
+export function setByPath(obj: Settings, path: string, value: unknown): void {
+	const keys = path.split(".");
+	const last = keys.pop();
+	if (!last) return;
+
+	// Walk and copy the object chain to maintain immutability
+	let target: Record<string, unknown> = obj as unknown as Record<
+		string,
+		unknown
+	>;
+	const parents: Record<string, unknown>[] = [];
+	for (const key of keys) {
+		parents.push(target);
+		const child = target[key];
+		target[key] =
+			typeof child === "object" && child !== null ? { ...child } : {};
+		target = target[key] as Record<string, unknown>;
+	}
+
+	target[last] = value;
+
+	// Re-assign references back up the chain
+	for (let i = keys.length - 1; i >= 0; i--) {
+		const parent = parents[i];
+		const child = parent[keys[i]];
+		if (typeof child === "object" && child !== null) {
+			parent[keys[i]] = { ...child };
+		}
+	}
+}
 
 export const SETTINGS_SCHEMA: SettingsSchema = {
 	sections: [

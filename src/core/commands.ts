@@ -31,6 +31,9 @@ export async function checkPreviousStreak() {
 		...(data.stats.daysWithCompletedGoal ?? []),
 		...completed,
 	];
+	// Persist the recovered days; without this they only live in memory
+	// until the next typing/settings change schedules a save.
+	state.plugin.quietSave();
 }
 
 export function insertCustomCodeBlock(

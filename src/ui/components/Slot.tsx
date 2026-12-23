@@ -34,6 +34,11 @@ export const Slot = ({
 
 	const fetchInFlight = useRef(false);
 	const fetchQueued = useRef(false);
+	// Latest toggle values: the queued retry in updateData's finally must
+	// fetch with the current params, not the closure that started the
+	// in-flight fetch (2.1 review).
+	const paramsRef = useRef({ unitType, optionType, calcMode });
+	paramsRef.current = { unitType, optionType, calcMode };
 	const deleteButtonRef = useRef<HTMLButtonElement>(null);
 	const unitButtonRef = useRef<HTMLButtonElement>(null);
 	const typeButtonRef = useRef<HTMLButtonElement>(null);
@@ -125,15 +130,17 @@ export const Slot = ({
 			return;
 		}
 		fetchInFlight.current = true;
+		const { unitType: unit, optionType: option, calcMode: calc } =
+			paramsRef.current;
 		if (
-			optionType == TargetCount.WHOLE_VAULT &&
+			option == TargetCount.WHOLE_VAULT &&
 			(plugin.data.stats?.wholeVaultWordCount === undefined ||
 				plugin.data.stats?.wholeVaultCharCount === undefined)
 		)
 			setIsLoading(true);
 		try {
-			const v = await getCurrentCount(unitType, optionType, calcMode);
-			if (optionType === TargetCount.CURRENT_DAY) {
+			const v = await getCurrentCount(unit, option, calc);
+			if (option === TargetCount.CURRENT_DAY) {
 				const newProgress =
 					(v / state.plugin.data.settings.dailyWritingGoal) * 100;
 
@@ -143,7 +150,7 @@ export const Slot = ({
 		} catch (error) {
 			console.error(error);
 		} finally {
-			if (optionType == TargetCount.WHOLE_VAULT) setIsLoading(false);
+			if (option == TargetCount.WHOLE_VAULT) setIsLoading(false);
 			fetchInFlight.current = false;
 			if (fetchQueued.current) {
 				fetchQueued.current = false;

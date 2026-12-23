@@ -120,6 +120,18 @@ export class Component {
 	onload(): void {}
 }
 
+export class PluginSettingTab extends Component {
+	app: App;
+	plugin: unknown;
+	containerEl: { empty: () => void } = { empty: () => undefined };
+	constructor(app: App, plugin: unknown) {
+		super();
+		this.app = app;
+		this.plugin = plugin;
+	}
+	display(): void {}
+}
+
 export class Plugin extends Component {
 	app: App;
 	manifest: PluginManifest;

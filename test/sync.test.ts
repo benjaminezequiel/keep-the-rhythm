@@ -177,6 +177,94 @@ describe("mergeDailyActivities renames, multi-row (review of 92e7b47)", () => {
 	});
 });
 
+describe("mergeDailyActivities renames, review findings", () => {
+	const mergedB = row("2026-12-20", "b.md", [
+		{ timeKey: "10:00", w: 10, c: 50 },
+		{ timeKey: "10:05", w: 5, c: 25 },
+		{ timeKey: "10:15", w: 3, c: 15 },
+		{ timeKey: "10:20", w: 100, c: 500 },
+	]);
+	const incomingB = row("2026-12-20", "b.md", [
+		{ timeKey: "10:00", w: 10, c: 50 },
+		{ timeKey: "10:05", w: 5, c: 25 },
+		{ timeKey: "10:15", w: 3, c: 15 },
+	]);
+	const incomingA = row("2026-12-20", "a.md", [
+		{ timeKey: "10:00", w: 10, c: 50 },
+		{ timeKey: "10:05", w: 5, c: 25 },
+		{ timeKey: "10:20", w: 100, c: 500 },
+	]);
+
+	it("re-syncing the same both-path payload after a rename does not flip back to the old path", () => {
+		const result = mergeDailyActivities([mergedB], [incomingB, incomingA]);
+		expect(result.upserts).toEqual([]);
+		expect(result.removes).toEqual([]);
+		const reversed = mergeDailyActivities([mergedB], [incomingA, incomingB]);
+		expect(reversed.upserts).toEqual([]);
+		expect(reversed.removes).toEqual([]);
+	});
+
+	it("intermediate and final rename paths in one payload fold into the final path only", () => {
+		const local = [
+			row("2026-12-20", "a.md", [
+				{ timeKey: "10:00", w: 10, c: 50 },
+				{ timeKey: "10:05", w: 5, c: 25 },
+			]),
+		];
+		const intermediate = row("2026-12-20", "b.md", [
+			{ timeKey: "10:00", w: 10, c: 50 },
+			{ timeKey: "10:05", w: 5, c: 25 },
+			{ timeKey: "10:15", w: 3, c: 15 },
+		]);
+		const final = row("2026-12-20", "c.md", [
+			{ timeKey: "10:00", w: 10, c: 50 },
+			{ timeKey: "10:05", w: 5, c: 25 },
+			{ timeKey: "10:15", w: 3, c: 15 },
+			{ timeKey: "10:30", w: 9, c: 45 },
+		]);
+		for (const payload of [
+			[intermediate, final],
+			[final, intermediate],
+		]) {
+			const { upserts, removes } = mergeDailyActivities(local, payload);
+			expect(upserts).toHaveLength(1);
+			expect(upserts[0].filePath).toBe("c.md");
+			expect(upserts[0].changes).toHaveLength(4);
+			expect(removes).toEqual([{ date: "2026-12-20", filePath: "a.md" }]);
+		}
+	});
+
+	it("a recreated file at the old path is a new row, not folded into the rename", () => {
+		const local = [
+			row("2026-12-20", "a.md", [
+				{ timeKey: "10:00", w: 10, c: 50 },
+				{ timeKey: "10:05", w: 5, c: 25 },
+			]),
+		];
+		const renamed = row("2026-12-20", "b.md", [
+			{ timeKey: "10:00", w: 10, c: 50 },
+			{ timeKey: "10:05", w: 5, c: 25 },
+			{ timeKey: "10:15", w: 3, c: 15 },
+		]);
+		const recreated = {
+			...row("2026-12-20", "a.md", [{ timeKey: "12:00", w: 4, c: 20 }]),
+			wordCountStart: 77,
+			charCountStart: 385,
+		};
+		for (const payload of [
+			[renamed, recreated],
+			[recreated, renamed],
+		]) {
+			const { upserts, removes } = mergeDailyActivities(local, payload);
+			expect(upserts.map((u) => u.filePath).sort()).toEqual(["a.md", "b.md"]);
+			const aRow = upserts.find((u) => u.filePath === "a.md")!;
+			expect(aRow.wordCountStart).toBe(77);
+			expect(aRow.changes).toEqual([{ timeKey: "12:00", w: 4, c: 20 }]);
+			expect(removes).toEqual([]);
+		}
+	});
+});
+
 describe("mergeDailyActivities conflicts (3.3)", () => {
 	it("same timeKey: larger absolute change wins over a stale incoming copy", () => {
 		const local = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: 20, c: 100 }])];
@@ -191,6 +279,15 @@ describe("mergeDailyActivities conflicts (3.3)", () => {
 		const first = mergeDailyActivities(local, incoming).upserts;
 		expect(first).toHaveLength(1);
 		expect(first[0].changes).toEqual([{ timeKey: "10:00", w: 25, c: 125 }]);
+		expect(mergeDailyActivities(first, incoming).upserts).toEqual([]);
+	});
+
+	it("same timeKey: equal magnitudes converge to the incoming value", () => {
+		const local = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: 10, c: 50 }])];
+		const incoming = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: -10, c: -50 }])];
+		const first = mergeDailyActivities(local, incoming).upserts;
+		expect(first).toHaveLength(1);
+		expect(first[0].changes).toEqual([{ timeKey: "10:00", w: -10, c: -50 }]);
 		expect(mergeDailyActivities(first, incoming).upserts).toEqual([]);
 	});
 

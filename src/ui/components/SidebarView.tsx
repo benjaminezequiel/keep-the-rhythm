@@ -1,7 +1,7 @@
 import { KeyProvider } from "@/utils/useModiferKey";
 import React, { useEffect, useState } from "react";
 import type { PluginData } from "@/defs/types";
-import KeepTheRhythm from "@/main";
+import type KeepTheRhythm from "@/main";
 import { Heatmap } from "./Heatmap";
 import { SlotWrapper } from "./SlotWrapper";
 import { EVENTS, state } from "@/core/pluginState";

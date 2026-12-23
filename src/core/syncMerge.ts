@@ -39,8 +39,15 @@ export function mergeDailyActivities(
 	const upserts: DailyActivity[] = [];
 	const upsertByKey = new Map<string, DailyActivity>();
 	const renamedFrom = new Map<string, string>(); // old key -> new key
+	const persistedKeys = new Set(local.map((row) => `${row.date}:${row.filePath}`));
+	const incomingKeys = new Set(
+		(incoming ?? []).map((row) => `${row?.date}:${row?.filePath}`),
+	);
 	const removes: { date: string; filePath: string }[] = [];
 	let unchanged = 0;
+	// Exact matches with different start counts may be a recreated file at
+	// the same path; hold them until rename detection has run.
+	const deferred: DailyActivity[] = [];
 
 	const pushUpsert = (row: DailyActivity) => {
 		upsertByKey.set(`${row.date}:${row.filePath}`, row);
@@ -70,7 +77,11 @@ export function mergeDailyActivities(
 			if (
 				prior === undefined ||
 				Math.abs(c.w) > Math.abs(prior.w) ||
-				(Math.abs(c.w) === Math.abs(prior.w) && Math.abs(c.c) > Math.abs(prior.c))
+				(Math.abs(c.w) === Math.abs(prior.w) && Math.abs(c.c) > Math.abs(prior.c)) ||
+				// Full magnitude tie: incoming wins, so repeated syncs converge
+				// instead of each device keeping its own sign forever.
+				(Math.abs(c.w) === Math.abs(prior.w) &&
+					Math.abs(c.c) === Math.abs(prior.c))
 			) {
 				mergedByTimeKey.set(c.timeKey, { ...c });
 			}
@@ -80,20 +91,50 @@ export function mergeDailyActivities(
 		);
 	};
 
+	// Local rows overlaid with rows already merged in this sync, by key.
+	const candidatePool = () => {
+		const pool = new Map<string, DailyActivity>();
+		for (const row of local) pool.set(`${row.date}:${row.filePath}`, row);
+		for (const [k, row] of upsertByKey) pool.set(k, row);
+		return pool;
+	};
+
+	const isFullyContained = (inc: DailyActivity, row: DailyActivity) =>
+		(inc.changes ?? []).length > 0 &&
+		identicalOverlap(row, inc) === (inc.changes ?? []).length;
+
+	const applyExact = (key: string, existing: DailyActivity, inc: DailyActivity) => {
+		const changes = unionChanges(existing, inc);
+		const same =
+			changes.length === (existing.changes ?? []).length &&
+			changes.every((c, i) => {
+				const e = existing.changes?.[i];
+				return e?.timeKey === c.timeKey && e.w === c.w && e.c === c.c;
+			});
+		if (same) {
+			unchanged++;
+			return;
+		}
+		const merged: DailyActivity = { ...existing, id: undefined, changes };
+		pushUpsert(merged);
+		byKey.set(key, merged);
+	};
+
 	// Best unique rename source for an unmatched incoming row, or undefined
-	// when no candidate reaches 2 identical overlaps or the top score ties.
+	// when no candidate reaches 2 identical overlaps, the top score ties, or
+	// the incoming row is already fully contained in the candidate (stale).
 	const bestRenameCandidate = (inc: DailyActivity) => {
 		let best: DailyActivity | undefined;
 		let bestScore = 0;
 		let tied = false;
-		for (const row of local) {
-			const rowKey = `${row.date}:${row.filePath}`;
+		for (const [rowKey, row] of candidatePool()) {
 			if (
 				renamedFrom.has(rowKey) ||
 				row.filePath === inc.filePath ||
 				row.date !== inc.date ||
 				(row.wordCountStart ?? 0) !== (inc.wordCountStart ?? 0) ||
-				(row.charCountStart ?? 0) !== (inc.charCountStart ?? 0)
+				(row.charCountStart ?? 0) !== (inc.charCountStart ?? 0) ||
+				isFullyContained(inc, row)
 			) {
 				continue;
 			}
@@ -113,17 +154,61 @@ export function mergeDailyActivities(
 		if (!inc?.date || !inc?.filePath) continue;
 		const key = `${inc.date}:${inc.filePath}`;
 
-		// A row for a path already renamed away folds into the new path.
+		// A row for a path already renamed away folds into the new path,
+		// unless it looks like a fresh file at that path (different starts
+		// or little shared history): then it is a new row of its own.
 		const destKey = renamedFrom.get(key);
 		if (destKey) {
 			const dest = upsertByKey.get(destKey);
-			if (dest) dest.changes = unionChanges(dest, inc);
+			if (
+				dest &&
+				(dest.wordCountStart ?? 0) === (inc.wordCountStart ?? 0) &&
+				(dest.charCountStart ?? 0) === (inc.charCountStart ?? 0) &&
+				identicalOverlap(dest, inc) >= 2
+			) {
+				dest.changes = unionChanges(dest, inc);
+			} else {
+				const idx = removes.findIndex(
+					(r) => r.date === inc.date && r.filePath === inc.filePath,
+				);
+				if (idx >= 0) removes.splice(idx, 1);
+				const copy: DailyActivity = {
+					date: inc.date,
+					filePath: inc.filePath,
+					wordCountStart: inc.wordCountStart ?? 0,
+					charCountStart: inc.charCountStart ?? 0,
+					changes: (inc.changes ?? []).map((c) => ({ ...c })),
+				};
+				pushUpsert(copy);
+				byKey.set(key, copy);
+			}
 			continue;
 		}
 
 		const existing = byKey.get(key);
 
 		if (!existing) {
+			// Stale duplicate: fully contained in another row that is also
+			// in this payload (or was merged in this sync). Skipping it
+			// keeps re-syncs from flipping a rename back to the old path.
+			let staleDuplicate = false;
+			for (const [poolKey, poolRow] of candidatePool()) {
+				if (
+					poolKey !== key &&
+					poolRow.date === inc.date &&
+					(poolRow.wordCountStart ?? 0) === (inc.wordCountStart ?? 0) &&
+					(poolRow.charCountStart ?? 0) === (inc.charCountStart ?? 0) &&
+					(incomingKeys.has(poolKey) || upsertByKey.has(poolKey)) &&
+					isFullyContained(inc, poolRow)
+				) {
+					staleDuplicate = true;
+					break;
+				}
+			}
+			if (staleDuplicate) {
+				unchanged++;
+				continue;
+			}
 			const renameOf = bestRenameCandidate(inc);
 			if (renameOf) {
 				const oldKey = `${renameOf.date}:${renameOf.filePath}`;
@@ -142,7 +227,11 @@ export function mergeDailyActivities(
 				};
 				pushUpsert(merged);
 				byKey.set(key, merged);
-				removes.push({ date: renameOf.date, filePath: renameOf.filePath });
+				// Only persisted (local) rows need deleting; a candidate that
+				// was itself merged in this sync was never written.
+				if (persistedKeys.has(oldKey)) {
+					removes.push({ date: renameOf.date, filePath: renameOf.filePath });
+				}
 				continue;
 			}
 			const copy: DailyActivity = {
@@ -157,27 +246,39 @@ export function mergeDailyActivities(
 			continue;
 		}
 
-		const changes = unionChanges(existing, inc);
-
-		const same =
-			changes.length === (existing.changes ?? []).length &&
-			changes.every((c, i) => {
-				const e = existing.changes?.[i];
-				return e?.timeKey === c.timeKey && e.w === c.w && e.c === c.c;
-			});
-
-		if (same) {
-			unchanged++;
+		if (
+			(existing.wordCountStart ?? 0) !== (inc.wordCountStart ?? 0) ||
+			(existing.charCountStart ?? 0) !== (inc.charCountStart ?? 0)
+		) {
+			deferred.push(inc);
 			continue;
 		}
+		applyExact(key, existing, inc);
+	}
 
-		const merged: DailyActivity = {
-			...existing,
-			id: undefined,
-			changes,
-		};
-		pushUpsert(merged);
-		byKey.set(key, merged);
+	for (const inc of deferred) {
+		const key = `${inc.date}:${inc.filePath}`;
+		const destKey = renamedFrom.get(key);
+		if (destKey) {
+			// Renamed away in this sync: a fresh file at the old path stays
+			// its own row (the rename fold guard would reject it anyway).
+			const idx = removes.findIndex(
+				(r) => r.date === inc.date && r.filePath === inc.filePath,
+			);
+			if (idx >= 0) removes.splice(idx, 1);
+			const copy: DailyActivity = {
+				date: inc.date,
+				filePath: inc.filePath,
+				wordCountStart: inc.wordCountStart ?? 0,
+				charCountStart: inc.charCountStart ?? 0,
+				changes: (inc.changes ?? []).map((c) => ({ ...c })),
+			};
+			pushUpsert(copy);
+			byKey.set(key, copy);
+			continue;
+		}
+		const existing = byKey.get(key);
+		if (existing) applyExact(key, existing, inc);
 	}
 
 	return { upserts, removes, unchanged };
