@@ -381,11 +381,6 @@ export default class KeepTheRhythm extends Plugin {
 				if (file instanceof TFile) void events.handleFileDelete(file);
 			}),
 		);
-		// this.registerEvent(
-		// 	this.app.vault.on("create", (file: TAbstractFile) => {
-		// 		// if (file instanceof TFile) events.handleFileCreate(file);
-		// 	}),
-		// );
 		this.registerEvent(
 			this.app.vault.on(
 				"rename",

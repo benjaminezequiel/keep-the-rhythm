@@ -18,7 +18,7 @@ import { sumTimeEntries } from "@/utils/utils";
 import { renameTrackedPath } from "./activityTracker";
 
 let dbUpdateTimeout: number | null = null;
-let pendingActivity: DailyActivity | null = null;
+const pendingActivities = new Map<string, DailyActivity>();
 const DEBOUNCE_TIME = 100; // ms
 
 /**
@@ -54,9 +54,6 @@ export async function handleEditorChange(
 		counts.words,
 		counts.chars,
 	);
-
-	// const wordsAdded = newWordCount - totalWords;
-	// const charsAdded = newCharCount - totalChars;
 
 	if (state.plugin.data.stats && (wordsAdded !== 0 || charsAdded !== 0)) {
 		if (state.plugin.data.stats.wholeVaultWordCount !== undefined) {
@@ -153,7 +150,7 @@ async function flushChangesToDB(activity: DailyActivity) {
 }
 
 function scheduleFlush(activity: DailyActivity) {
-	pendingActivity = activity;
+	pendingActivities.set(`${activity.date}:${activity.filePath}`, activity);
 	if (dbUpdateTimeout) window.clearTimeout(dbUpdateTimeout);
 	dbUpdateTimeout = window.setTimeout(() => void flushNow(), DEBOUNCE_TIME);
 }
@@ -163,9 +160,11 @@ export async function flushNow() {
 		window.clearTimeout(dbUpdateTimeout);
 		dbUpdateTimeout = null;
 	}
-	const activity = pendingActivity;
-	pendingActivity = null;
-	if (activity) await flushChangesToDB(activity);
+	const activities = [...pendingActivities.values()];
+	pendingActivities.clear();
+	for (const activity of activities) {
+		await flushChangesToDB(activity);
+	}
 }
 
 /**

@@ -17,12 +17,6 @@ export function getLastYearInDays() {
 	return moment().subtract(365, "days").startOf("day");
 }
 
-// export function getStartOfWeek(date: Date) {
-// 	const day = date.getDay();
-// 	const diff = date.getDate() - day + (day === 0 ? -6 : 1);
-// 	return new Date(date.getFullYear(), date.getMonth(), diff, 0, 0, 0, 0);
-// }
-
 export function getStartOfWeek(date: Date, weekStart: number = 1): Date {
 	const m = moment(date);
 	return m.isoWeekday(weekStart).startOf("day").toDate();

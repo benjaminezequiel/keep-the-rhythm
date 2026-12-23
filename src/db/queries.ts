@@ -54,7 +54,7 @@ export async function getTotalValueByDate(
 
 // Past-date range totals are immutable while typing: cache them and only
 // invalidate on REFRESH_EVERYTHING (sync, deletes, renames, manual entries
-// for past dates all emit it). Ranges including today are never cached (2.1).
+// for past dates all emit it). Ranges including today are never cached.
 const pastRangeCache = new Map<string, number>();
 
 export function clearPastRangeCache() {
@@ -101,37 +101,6 @@ export async function getTotalValueInDateRange(
 		return value;
 	}
 	return sumRange(startDate, endDate, unit);
-}
-
-export async function getWordAndCharCountByTimeKey(date: string) {
-	const activities = await getDB()
-		.dailyActivity.where("date")
-		.equals(date)
-		.toArray();
-
-	const timeKeyTotals: {
-		[timeKey: string]: { totalWords: number; totalChars: number };
-	} = {};
-
-	for (const activity of activities) {
-		for (const [timeKey, change] of Object.entries(activity.changes)) {
-			if (!timeKeyTotals[timeKey]) {
-				timeKeyTotals[timeKey] = { totalWords: 0, totalChars: 0 };
-			}
-			timeKeyTotals[timeKey].totalWords += change.w;
-			timeKeyTotals[timeKey].totalChars += change.c;
-		}
-	}
-
-	const result = Object.entries(timeKeyTotals)
-		.map(([timeKey, { totalWords, totalChars }]) => ({
-			timeKey,
-			totalWords,
-			totalChars,
-		}))
-		.sort((a, b) => a.timeKey.localeCompare(b.timeKey));
-
-	return result;
 }
 
 export async function removeDuplicatedDailyEntries() {

@@ -6,7 +6,6 @@ import { App } from "obsidian";
 import { Language } from "../defs/types";
 import { getDB } from "../db/db";
 import { Unit } from "../defs/types";
-import KeepTheRhythm from "../main";
 import { TFile } from "obsidian";
 import { getLanguageBasedWordCount } from "@/core/wordCounting";
 import { MarkdownView } from "obsidian";
@@ -42,22 +41,6 @@ export const getFileNameWithoutExtension = (path: string): string => {
 	return fileName.replace(/\.[^/.]+$/, "");
 };
 
-export async function getFileContent(file: TFile, plugin: KeepTheRhythm) {
-	return await plugin.app.vault.read(file);
-}
-
-export async function openFileByPath(app: App, path: string): Promise<void> {
-	const file = app.vault.getAbstractFileByPath(path);
-
-	if (file instanceof TFile) {
-		await app.workspace.getLeaf(true).openFile(file);
-	} else {
-		console.warn(
-			`[openFileByPath] File not found or not a TFile: "${path}"`,
-		);
-	}
-}
-
 export const getDateForCell = (
 	weekIndex: number,
 	dayIndex: number,
@@ -89,10 +72,6 @@ export const getDateForCell = (
 export const getDayIndex = (dayIndex: number): number => {
 	return dayIndex === 0 ? 6 : dayIndex - 1;
 };
-
-// function getRandomArbitrary(min, max) {
-// 	return Math.random() * (max - min) + min;
-// }
 
 export function getRandomInt(min: number, max: number) {
 	const minCeiled = Math.ceil(min);
@@ -155,44 +134,6 @@ export function sumTimeEntries(
 	}
 
 	return total;
-}
-
-export interface PathCondition {
-	path: string;
-	isInclusion: boolean;
-}
-
-export function parsePathFilters(query: string): PathCondition[] {
-	const conditions: PathCondition[] = [];
-
-	const regex = /PATH\s+((?:does\s+not\s+include)|includes)\s+"([^"]+)"/gi;
-	let match;
-	while ((match = regex.exec(query)) !== null) {
-		const isInclusion = match[1].toLowerCase() !== "does not include";
-		conditions.push({
-			path: match[2],
-			isInclusion,
-		});
-	}
-	return conditions;
-}
-
-export function parseToggles(query: string) {
-	const toggles = {
-		showHeatmap: true,
-		showOverview: true,
-		showEntries: true,
-	};
-
-	const hideHeatmap = query.match(/HIDE\s+HEATMAP/i);
-	const hideOverview = query.match(/HIDE\s+OVERVIEW/i);
-	const hideEntries = query.match(/HIDE\s+ENTRIES/i);
-
-	if (hideHeatmap) toggles.showHeatmap = false;
-	if (hideOverview) toggles.showOverview = false;
-	if (hideEntries) toggles.showEntries = false;
-
-	return toggles;
 }
 
 export async function getFileWordAndCharCount(
