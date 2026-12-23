@@ -17,6 +17,7 @@ export const EVENTS = {
 
 export type PluginEvent = (typeof EVENTS)[keyof typeof EVENTS];
 
+/** Payload per event. No payloads today; extend here to add one. */
 export interface PluginEventMap {
 	[EVENTS.REFRESH_EVERYTHING]: [];
 	[EVENTS.REFRESH_TODAY]: [];
@@ -82,12 +83,8 @@ export class PluginState {
 		this._currentFileActivity = activity;
 	}
 
-	on<K extends PluginEvent>(
-		event: K,
-		listener: PluginEventListener<K>,
-	): void {
-		const listeners = (this._events[event] ??
-			[]) as PluginEventListener<K>[];
+	on<K extends PluginEvent>(event: K, listener: PluginEventListener<K>): void {
+		const listeners = (this._events[event] ?? []) as PluginEventListener<K>[];
 		listeners.push(listener);
 		this._events[event] = listeners;
 	}

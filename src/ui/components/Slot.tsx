@@ -10,6 +10,7 @@ import { Tooltip } from "./Tooltip";
 import { getSlotLabel, weekdaysNames } from "../texts";
 import { TargetCount, SlotConfig, Unit } from "@/defs/types";
 import { EVENTS, state } from "@/core/pluginState";
+import { dependsOnToday } from "./todayRefresh";
 
 export const Slot = ({
 	index,
@@ -155,15 +156,6 @@ export const Slot = ({
 		const handleRefresh = () => {
 			void updateData();
 		};
-		// Typing refreshes only today-dependent slots; pure past ranges and
-		// the whole-vault scan wait for REFRESH_EVERYTHING (2.1).
-		const dependsOnToday = (option: TargetCount) =>
-			![
-				TargetCount.LAST_WEEK,
-				TargetCount.LAST_MONTH,
-				TargetCount.LAST_YEAR,
-				TargetCount.WHOLE_VAULT,
-			].includes(option);
 		const handleTodayRefresh = () => {
 			if (dependsOnToday(optionType)) void updateData();
 		};

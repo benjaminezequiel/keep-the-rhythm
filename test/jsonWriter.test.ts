@@ -54,6 +54,38 @@ describe("JsonWriter (1.4)", () => {
 		jest.useRealTimers();
 	});
 
+	it("maxWait bounds nonstop scheduling: writes 10s after the first schedule despite resets", async () => {
+		jest.useFakeTimers();
+		const write = jest.fn(async () => undefined);
+		const writer = new JsonWriter(write, 1000, 10000);
+		writer.schedule();
+		// Keep scheduling well before the 1s debounce would fire.
+		for (let i = 0; i < 11; i++) {
+			jest.advanceTimersByTime(900);
+			writer.schedule();
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(write).not.toHaveBeenCalled();
+		}
+		// 11 * 900 = 9900ms elapsed; the next debounce would fire at 10900ms,
+		// but the maxWait deadline is 10000ms from the first schedule.
+		jest.advanceTimersByTime(99);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(write).not.toHaveBeenCalled();
+		jest.advanceTimersByTime(1);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(write).toHaveBeenCalledTimes(1);
+		// A fresh schedule after the forced write starts a new window.
+		writer.schedule();
+		jest.advanceTimersByTime(1000);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(write).toHaveBeenCalledTimes(2);
+		jest.useRealTimers();
+	});
+
 	it("flush with nothing pending does not write", async () => {
 		const write = jest.fn(async () => undefined);
 		await new JsonWriter(write).flush();

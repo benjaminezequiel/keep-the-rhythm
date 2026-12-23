@@ -54,7 +54,7 @@ export async function getTotalValueByDate(
 
 // Past-date range totals are immutable while typing: cache them and only
 // invalidate on REFRESH_EVERYTHING (sync, deletes, renames, manual entries
-// for past dates all emit it). Ranges including today are never cached.
+// for past dates all emit it). Ranges including today are never cached (2.1).
 const pastRangeCache = new Map<string, number>();
 
 export function clearPastRangeCache() {

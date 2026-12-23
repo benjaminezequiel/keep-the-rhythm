@@ -169,6 +169,10 @@ export function deepMergeSettings(saved: unknown): Settings {
 		for (const [key, value] of Object.entries(source)) {
 			if (isPlainObject(value) && isPlainObject(target[key])) {
 				merge(target[key], value);
+			} else if (value !== null && typeof value === "object") {
+				// Clone arrays and fresh objects so mutating the result
+				// never mutates the saved input (or the defaults).
+				target[key] = JSON.parse(JSON.stringify(value));
 			} else {
 				target[key] = value;
 			}

@@ -83,6 +83,190 @@ describe("mergeDailyActivities (1.1)", () => {
 	});
 });
 
+describe("mergeDailyActivities renames, multi-row (review of 92e7b47)", () => {
+	const localA = row("2026-12-20", "a.md", [
+		{ timeKey: "10:00", w: 10, c: 50 },
+		{ timeKey: "10:05", w: 5, c: 25 },
+	]);
+	const incomingB = row("2026-12-20", "b.md", [
+		{ timeKey: "10:00", w: 10, c: 50 },
+		{ timeKey: "10:05", w: 5, c: 25 },
+		{ timeKey: "10:15", w: 3, c: 15 },
+	]);
+	const incomingAExtra = row("2026-12-20", "a.md", [
+		{ timeKey: "10:00", w: 10, c: 50 },
+		{ timeKey: "10:05", w: 5, c: 25 },
+		{ timeKey: "10:20", w: 100, c: 500 },
+	]);
+
+	it("incoming contains both old and new paths (new first): one merged row, nothing lost", () => {
+		const { upserts, removes } = mergeDailyActivities(
+			[localA],
+			[incomingB, incomingAExtra],
+		);
+		expect(upserts).toHaveLength(1);
+		expect(upserts[0].filePath).toBe("b.md");
+		expect(upserts[0].changes).toEqual(
+			expect.arrayContaining([
+				{ timeKey: "10:15", w: 3, c: 15 },
+				{ timeKey: "10:20", w: 100, c: 500 },
+			]),
+		);
+		expect(removes).toEqual([{ date: "2026-12-20", filePath: "a.md" }]);
+	});
+
+	it("incoming contains both old and new paths (old first): same single merged row", () => {
+		const { upserts, removes } = mergeDailyActivities(
+			[localA],
+			[incomingAExtra, incomingB],
+		);
+		expect(upserts).toHaveLength(1);
+		expect(upserts[0].filePath).toBe("b.md");
+		expect(upserts[0].changes).toHaveLength(4);
+		expect(removes).toEqual([{ date: "2026-12-20", filePath: "a.md" }]);
+	});
+
+	it("picks the best-matching candidate, not the first", () => {
+		const localX = row("2026-12-20", "x.md", [
+			{ timeKey: "10:00", w: 10, c: 50 },
+			{ timeKey: "10:05", w: 5, c: 25 },
+			{ timeKey: "10:06", w: 1, c: 5 },
+		]);
+		const localA2 = row("2026-12-20", "a.md", [
+			{ timeKey: "10:00", w: 10, c: 50 },
+			{ timeKey: "10:05", w: 5, c: 25 },
+			{ timeKey: "10:10", w: 7, c: 35 },
+			{ timeKey: "10:11", w: 2, c: 10 },
+		]);
+		const { upserts, removes } = mergeDailyActivities([localX, localA2], [
+			row("2026-12-20", "b.md", [
+				{ timeKey: "10:00", w: 10, c: 50 },
+				{ timeKey: "10:05", w: 5, c: 25 },
+				{ timeKey: "10:10", w: 7, c: 35 },
+				{ timeKey: "10:15", w: 3, c: 15 },
+			]),
+		]);
+		expect(upserts).toHaveLength(1);
+		expect(upserts[0].filePath).toBe("b.md");
+		expect(upserts[0].changes).toEqual(
+			expect.arrayContaining([{ timeKey: "10:11", w: 2, c: 10 }]),
+		);
+		expect(removes).toEqual([{ date: "2026-12-20", filePath: "a.md" }]);
+	});
+
+	it("tied candidates are ambiguous: no rename", () => {
+		const localX = row("2026-12-20", "x.md", [
+			{ timeKey: "10:00", w: 10, c: 50 },
+			{ timeKey: "10:05", w: 5, c: 25 },
+			{ timeKey: "10:06", w: 1, c: 5 },
+		]);
+		const localY = row("2026-12-20", "y.md", [
+			{ timeKey: "10:00", w: 10, c: 50 },
+			{ timeKey: "10:05", w: 5, c: 25 },
+			{ timeKey: "10:07", w: 2, c: 10 },
+		]);
+		const { upserts, removes } = mergeDailyActivities([localX, localY], [
+			row("2026-12-20", "b.md", [
+				{ timeKey: "10:00", w: 10, c: 50 },
+				{ timeKey: "10:05", w: 5, c: 25 },
+			]),
+		]);
+		expect(upserts).toHaveLength(1);
+		expect(upserts[0].filePath).toBe("b.md");
+		expect(removes).toEqual([]);
+	});
+});
+
+describe("mergeDailyActivities conflicts (3.3)", () => {
+	it("same timeKey: larger absolute change wins over a stale incoming copy", () => {
+		const local = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: 20, c: 100 }])];
+		const incoming = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: 12, c: 60 }])];
+		const { upserts } = mergeDailyActivities(local, incoming);
+		expect(upserts).toEqual([]);
+	});
+
+	it("same timeKey: larger incoming change replaces a smaller local one, idempotently", () => {
+		const local = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: 12, c: 60 }])];
+		const incoming = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: 25, c: 125 }])];
+		const first = mergeDailyActivities(local, incoming).upserts;
+		expect(first).toHaveLength(1);
+		expect(first[0].changes).toEqual([{ timeKey: "10:00", w: 25, c: 125 }]);
+		expect(mergeDailyActivities(first, incoming).upserts).toEqual([]);
+	});
+
+	it("same timeKey: absolute value decides, so a larger deletion beats a smaller addition", () => {
+		const local = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: -20, c: -100 }])];
+		const incoming = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: 12, c: 60 }])];
+		expect(mergeDailyActivities(local, incoming).upserts).toEqual([]);
+	});
+});
+
+describe("mergeDailyActivities renames (3.2)", () => {
+	const localRow = row("2026-12-20", "a.md", [
+		{ timeKey: "10:00", w: 10, c: 50 },
+		{ timeKey: "10:05", w: 5, c: 25 },
+		{ timeKey: "10:10", w: 7, c: 35 },
+	]);
+	const renamedRow = row("2026-12-20", "b.md", [
+		{ timeKey: "10:00", w: 10, c: 50 },
+		{ timeKey: "10:05", w: 5, c: 25 },
+		{ timeKey: "10:15", w: 3, c: 15 },
+	]);
+
+	it("renamed file: incoming new path with shared history merges under the new path and removes the old", () => {
+		const { upserts, removes } = mergeDailyActivities([localRow], [renamedRow]);
+		expect(upserts).toHaveLength(1);
+		expect(upserts[0].filePath).toBe("b.md");
+		expect(upserts[0].changes).toEqual(
+			expect.arrayContaining([
+				{ timeKey: "10:00", w: 10, c: 50 },
+				{ timeKey: "10:05", w: 5, c: 25 },
+				{ timeKey: "10:10", w: 7, c: 35 },
+				{ timeKey: "10:15", w: 3, c: 15 },
+			]),
+		);
+		expect(upserts[0].changes).toHaveLength(4);
+		expect(removes).toEqual([{ date: "2026-12-20", filePath: "a.md" }]);
+		// Idempotent: merging the result again changes nothing.
+		const again = mergeDailyActivities(upserts, [renamedRow]);
+		expect(again.upserts).toEqual([]);
+		expect(again.removes).toEqual([]);
+	});
+
+	it("distinct files sharing one identical slot are not merged as a rename", () => {
+		const local = [row("2026-12-20", "a.md", [{ timeKey: "10:00", w: 5, c: 25 }])];
+		const incoming = [row("2026-12-20", "b.md", [{ timeKey: "10:00", w: 5, c: 25 }])];
+		const { upserts, removes } = mergeDailyActivities(local, incoming);
+		expect(upserts).toHaveLength(1);
+		expect(upserts[0].filePath).toBe("b.md");
+		expect(removes).toEqual([]);
+	});
+
+	it("overlapping timeKeys with different values are not a rename", () => {
+		const incoming = row("2026-12-20", "b.md", [
+			{ timeKey: "10:00", w: 99, c: 495 },
+			{ timeKey: "10:05", w: 98, c: 490 },
+		]);
+		const { upserts, removes } = mergeDailyActivities([localRow], [incoming]);
+		expect(upserts).toHaveLength(1);
+		expect(upserts[0].filePath).toBe("b.md");
+		expect(upserts[0].changes).toHaveLength(2);
+		expect(removes).toEqual([]);
+	});
+
+	it("different start counts are not a rename even with shared history", () => {
+		const incoming = {
+			...renamedRow,
+			wordCountStart: 42,
+			charCountStart: 210,
+		};
+		const { upserts, removes } = mergeDailyActivities([localRow], [incoming]);
+		expect(upserts).toHaveLength(1);
+		expect(upserts[0].filePath).toBe("b.md");
+		expect(removes).toEqual([]);
+	});
+});
+
 describe("mergeDaysWithCompletedGoal (1.1)", () => {
 	it("unions and never removes recorded days", () => {
 		expect(

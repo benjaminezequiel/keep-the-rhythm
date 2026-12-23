@@ -38,17 +38,6 @@ export class PluginView extends ItemView {
 				plugin: this.plugin,
 			}),
 		);
-		// this.root.render(
-		// 	React.createElement(Heatmap, {
-		// 		data: this.plugin.mergedStats,
-		// 		intensityLevels:
-		// 			this.plugin.pluginData.settings.intensityLevels,
-		// 		showOverview: this.plugin.pluginData.settings.showOverview,
-		// 		showHeatmap: this.plugin.pluginData.settings.showHeatmap,
-		// 		showEntries: this.plugin.pluginData.settings.showEntries,
-		// 		plugin: this.plugin,
-		// 	}),
-		// );
 	}
 
 	async onClose() {
@@ -58,17 +47,4 @@ export class PluginView extends ItemView {
 		}
 	}
 
-	refresh(): void {
-		// this.root?.render(
-		// 	React.createElement(Heatmap, {
-		// 		data: this.plugin.mergedStats,
-		// 		intensityLevels:
-		// 			this.plugin.pluginData.settings.intensityLevels,
-		// 		showOverview: this.plugin.pluginData.settings.showOverview,
-		// 		showHeatmap: this.plugin.pluginData.settings.showHeatmap,
-		// 		showEntries: this.plugin.pluginData.settings.showEntries,
-		// 		plugin: this.plugin,
-		// 	}),
-		// );
-	}
 }

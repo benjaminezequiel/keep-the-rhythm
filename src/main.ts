@@ -37,6 +37,7 @@ import {
 	mergeDaysWithCompletedGoal,
 } from "@/core/syncMerge";
 import { JsonWriter } from "@/core/jsonWriter";
+import { needsPreMigrationBackup, snapshotLoadedData } from "@/core/startupBackup";
 import { updateStreakDays } from "@/core/streak";
 
 const moment = _moment as unknown as typeof _moment.default;
@@ -52,7 +53,7 @@ export default class KeepTheRhythm extends Plugin {
 
 	private LAST_BREAKING_CHANGE_TO_SCHEMA = "0.2";
 
-	private jsonWriter = new JsonWriter(() => this.saveDataToJSON(), 1000);
+	private jsonWriter = new JsonWriter(() => this.saveDataToJSON(), 1000, 10000);
 
 	async onload() {
 		state.setPlugin(this);
@@ -70,6 +71,19 @@ export default class KeepTheRhythm extends Plugin {
 		/////////
 		const loadedData =
 			(await this.loadData()) as unknown as PluginData | null;
+		// Freeze the original contents before any mutation, migration or save.
+		const originalData = snapshotLoadedData(loadedData);
+
+		// A migration rewrites data.json, so its backup must land first.
+		if (
+			needsPreMigrationBackup(originalData, this.LAST_BREAKING_CHANGE_TO_SCHEMA)
+		) {
+			try {
+				await this.backupDataToVaultFolder(originalData!);
+			} catch (err) {
+				console.error("KTR Error trying to create backup: ", err);
+			}
+		}
 
 		// Backups and staleness checks are file I/O not needed before the
 		// workspace is ready; deferring them keeps onload (and the first
@@ -77,9 +91,9 @@ export default class KeepTheRhythm extends Plugin {
 		// onload because early edits depend on it (2.4).
 		this.app.workspace.onLayoutReady(() => {
 			void (async () => {
-				if (loadedData) {
+				if (originalData) {
 					try {
-						await this.backupDataToVaultFolder(loadedData);
+						await this.backupDataToVaultFolder(originalData);
 					} catch (err) {
 						console.error("KTR Error trying to create backup: ", err);
 					}
@@ -429,7 +443,7 @@ export default class KeepTheRhythm extends Plugin {
 			// Match by date + filePath, never by Dexie id (auto-incremented
 			// independently per device). Incoming ids are stripped.
 			const localRows = await getDB().dailyActivity.toArray();
-			const { upserts } = mergeDailyActivities(
+			const { upserts, removes } = mergeDailyActivities(
 				localRows,
 				newData.stats?.dailyActivity ?? [],
 			);
@@ -440,6 +454,12 @@ export default class KeepTheRhythm extends Plugin {
 					.first();
 				await getDB()
 					.dailyActivity.put({ ...upsert, id: existing?.id });
+			}
+			for (const remove of removes) {
+				await getDB()
+					.dailyActivity.where("[date+filePath]")
+					.equals([remove.date, remove.filePath])
+					.delete();
 			}
 
 			/** Assign new external settings*/
@@ -456,7 +476,11 @@ export default class KeepTheRhythm extends Plugin {
 				this.data.stats.daysWithCompletedGoal = mergedDays;
 			}
 
-			if (upserts.length > 0 || mergedDays.length !== prevDays.length) {
+			if (
+				upserts.length > 0 ||
+				removes.length > 0 ||
+				mergedDays.length !== prevDays.length
+			) {
 				invalidateAll();
 				state.emit(EVENTS.REFRESH_EVERYTHING);
 			}

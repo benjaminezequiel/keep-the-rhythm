@@ -28,11 +28,11 @@ export default defineConfig(
 	},
 	...obsidianmd.configs.recommended,
 	{
-		files: ["test/setup.ts"],
+		files: ["test/setup.ts", "test/fastSwitch.test.ts"],
 		rules: { "obsidianmd/no-global-this": "off" },
 	},
 	{
-		files: ["test/benchmark.test.ts"],
+		files: ["test/benchmark.test.ts", "test/yearlyCache.test.ts"],
 		rules: { "obsidianmd/no-nodejs-modules": "off" },
 	},
 	{

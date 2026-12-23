@@ -18,6 +18,8 @@ import { sumTimeEntries } from "@/utils/utils";
 import { renameTrackedPath } from "./activityTracker";
 
 let dbUpdateTimeout: number | null = null;
+// One pending activity per file: a single slot dropped the previous file's
+// flush when the user switched files within the debounce window (Phase 4).
 const pendingActivities = new Map<string, DailyActivity>();
 const DEBOUNCE_TIME = 100; // ms
 
@@ -145,6 +147,11 @@ async function flushChangesToDB(activity: DailyActivity) {
 			);
 		});
 
+	// Typing writes the DB here, not on REFRESH_TODAY (emitted before the
+	// write), and saveDataToJSON reads dailyActivity from the DB — so
+	// schedule the save only now, after the flush. Without this, typing
+	// alone never reached data.json until unload or a streak change (3.1).
+	state.plugin.quietSave();
 	void checkStreak();
 	state.emit(EVENTS.REFRESH_TODAY);
 }
