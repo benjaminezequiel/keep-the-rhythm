@@ -1,0 +1,7 @@
+---
+layout: null
+permalink: /search.json
+sitemap: false
+---
+[{% assign first = true %}{% for section in site.data.nav %}{% for item in section.pages %}{% assign doc = site.pages | where: "url", item.url | first %}{% if doc %}{% unless first %},{% endunless %}{% assign first = false %}
+{"title": {{ item.title | jsonify }}, "section": {{ section.title | jsonify }}, "url": {{ item.url | relative_url | jsonify }}, "text": {{ doc.content | strip_html | normalize_whitespace | jsonify }}}{% endif %}{% endfor %}{% endfor %}]

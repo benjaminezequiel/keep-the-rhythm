@@ -34,140 +34,32 @@ Go to Settings > Community Plugins and enable "Keep the Rhythm"
 
 ---
 
-## Usage
+## Documentation
 
-### Basic Usage
+Read the full documentation at **[ktr.benjaminezequiel.com](https://ktr.benjaminezequiel.com)**.
 
-Once installed and enabled, Keep the Rhythm will automatically begin tracking your writing activity. To view your statistics:
+- [Quick start](https://ktr.benjaminezequiel.com/usage/)
+- [Code blocks](https://ktr.benjaminezequiel.com/code-blocks/)
+- [Settings](https://ktr.benjaminezequiel.com/settings/)
+- [Troubleshooting and FAQ](https://ktr.benjaminezequiel.com/faq/)
 
-1. Click the Keep the Rhythm icon in the left sidebar or use the command `Open sidebar view`
-2. The plugin panel displays your heatmap, current statistics, and today's entries
-3. Set up your preferred units and data points by hovering and clicking on each slot
-4. Hover over any cell to see the exact word count of that day
+To add a heatmap and statistics to a note:
 
-### Writing Goals
+````markdown
+```ktr-heatmap
+filePath starts_with "journal/"
 
-Set and track your daily writing goals:
-
-1. Define your target word count per day in the plugin's settings
-2. Keep the Rhythm will track your streak of consecutive days meeting your goal
-3. View your current streak in the sidebar or through embedded slots
-
-> You can force the plugin to check previous dates when you change your writing goal by using the command `Check streak`
-
-### Heatmap Customization
-
-Customize your heatmap appearance with various options:
-
-- Coloring Modes:
-    - `gradual`: Smooth gradient between colors
-    - `solid`: Single color intensity
-    - `stops`: Discrete color levels with thresholds
-    - `liquid`: Color fills cells from bottom up
-- Cell Shape: Choose between **rounded** (default) or **squared** cells
-- Interactive Navigation: Click cells to jump to daily notes (uses Obsidian's core plugin _Daily Notes_)
-
-
-### Data Slots
-
-Display various writing statistics using customizable slots:
-
-- Current: CURRENT_FILE, CURRENT_DAY, CURRENT_WEEK, CURRENT_MONTH, CURRENT_YEAR
-    - These are dynamic ranges calculated based on the start of the day/week/year
-- Historical Stats: LAST_DAY, LAST_WEEK, LAST_MONTH, LAST_YEAR
-    - These are calculated based on discrete ranges (24h, 7d, 30d, 365d)
-- Goal Tracking: CURRENT_STREAK
-- Vault Overview: WHOLE_VAULT
-
-### Code Blocks
-
-Keep the Rhythm provides three types of embeddable code blocks.
-
-> A block can be created by using the code block syntax (3 backticks on start and end) and a keyword to specify the block type.
-
-#### Heatmap (`ktr-heatmap`)
-
-Embed customizable heatmaps with filtering and display options:
-
-```js
-filePath starts_with "journal"
-
-OPTIONS                                    // must always start with the OPTIONS header
-HIDE month_labels, weekday_labels          // allows to hide the labels
-COLORING_MODE liquid                       // toggles the coloring mode (liquid, stops, solid or gradual)
-STOPS 100, 500, 1000                       // changes the keypoints used for calculating the color of the cells
-SQUARED_CELLS                              // changes the cell styling for a more squared look
-ROUNDED_CELLS                              // changes the cell styling for a rounded look
-WEEKS 24                                   // changes how many weeks are displayed (can affect performance)
-START_DATE 2024-01-01                      // anchor the grid on this date instead of the current week
-CENTER                                     // center the heatmap in the block
-UNIT CHAR                                  // count characters instead of words (WORD or CHAR)
+OPTIONS
+COLORING_MODE liquid
+WEEKS 26
 ```
-
-Query Syntax:
-
-- Filter by file path: `filePath starts_with "folder_name"`
-- Compose queries: `(filePath starts_with "journal") OR (filePath starts_with "worldbuilding")`
-
-Available Options:
-
-- `HIDE month_labels, weekday_labels`: Hide specific labels
-- `COLORING_MODE`: Set to `liquid`, `stops`, `solid`, or `gradual`
-- `STOPS`: Define threshold values (e.g., `100, 500, 1000`)
-- `SQUARED_CELLS` or `ROUNDED_CELLS`: Control cell appearance
-- `START_DATE YYYY-MM-DD`: Anchor the grid on this date; the first cell is the given date and weekday labels follow its weekday
-- `CENTER`: Center the heatmap in the block
-- `UNIT WORD|CHAR`: Count words or characters for this heatmap
-
-#### Data Slots (`ktr-slots`)
-
-Display inline statistics with customizable metrics:
 
 ```ktr-slots
-CURRENT_WEEK, WORDS
-CURRENT_DAY, CHARS
+CURRENT_DAY
+CURRENT_MONTH, WORD, AVG
 CURRENT_STREAK
-WHOLE_VAULT
-CURRENT_MONTH, WORDS, AVG
-CURRENT_YEAR
 ```
-
-Available Slots:
-
-- CURRENT_FILE: displays the current file count
-- CURRENT_STREAK: displays the amount of sequential days where writing goal was completed
-- CURRENT_DAY: displays the amount written from the start of the day until now
-- CURRENT_WEEK: displays the amount from the start of the week (currently defined as Monday, I'll add a setting soon)
-- CURRENT_MONTH: displays the amount from the start of the month
-- CURRENT_YEAR: displays the amount from the start of the year
-- LAST_DAY: amount written in the last 24 hours
-- LAST_WEEK: amount written in the last 7 days
-- LAST_MONTH: amount written in the last 30 days
-- LAST_YEAR: amount written in the last 365 days
-- WHOLE_VAULT: amount written in every markdown file in the vault
-
-**Options**:
-
-- Specify WORDS or CHARS for the count unit
-- Add AVG for average calculations where applicable
-
-#### Daily Entries (`ktr-entries`)
-
-Display writing activity for specific dates:
-
-```ktr-entries
-2024-03-15
-```
-
-Shows the activity for the specified date (`YYYY-MM-DD` format). If no date is provided, displays the current date's activity.
-
-## Settings and Customization
-
-Access comprehensive customization options through the plugin settings:
-
-- Set daily writing goals and track streaks
-- Configure heatmap appearance (coloring, cell shapes, labels)
-- Toggle visibility of different plugin components
+````
 
 ## Data and Privacy
 

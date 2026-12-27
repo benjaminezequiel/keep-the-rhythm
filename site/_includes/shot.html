@@ -1,0 +1,6 @@
+{%- comment -%}
+A real screenshot of the plugin, in light and dark. Params: name, alt, width, window (for dialogs).
+Files: assets/screenshots/light/<name>.png and assets/screenshots/dark/<name>.png
+{%- endcomment -%}
+{%- assign themes = "light,dark" | split: "," -%}
+<p class="shot{% if include.window %} window{% endif %}">{% for theme in themes %}<img class="{{ theme }}" src="{{ '/assets/screenshots/' | append: theme | append: '/' | append: include.name | append: '.png' | relative_url }}" alt="{{ include.alt }}" width="{{ include.width }}" loading="lazy">{% endfor %}</p>

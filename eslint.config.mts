@@ -15,6 +15,7 @@ export default defineConfig(
 		"esbuild.config.js",
 		"eslint.config.mts",
 		"site/_site/**",
+		"site/assets/**",
 		"scripts/**",
 	]),
 	{

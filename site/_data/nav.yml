@@ -1,0 +1,34 @@
+# Sidebar order. Also drives the previous/next links at the bottom of each page.
+- title: Start here
+  pages:
+      - { title: Overview, url: / }
+      - { title: Installation, url: /installation/ }
+      - { title: Quick start, url: /usage/ }
+- title: Features
+  pages:
+      - { title: Sidebar, url: /sidebar/ }
+      - { title: Heatmap, url: /heatmap/ }
+      - { title: Slots, url: /slots/ }
+      - { title: Entries, url: /entries/ }
+      - { title: Goals and streaks, url: /goals/ }
+      - { title: Commands, url: /commands/ }
+- title: Code blocks
+  pages:
+      - { title: Using code blocks, url: /code-blocks/ }
+      - { title: Heatmap block, url: /code-blocks/heatmap/ }
+      - { title: Slots block, url: /code-blocks/slots/ }
+      - { title: Entries block, url: /code-blocks/entries/ }
+      - { title: Filters, url: /code-blocks/filters/ }
+- title: Reference
+  pages:
+      - { title: Settings, url: /settings/ }
+      - { title: How words are counted, url: /counting/ }
+      - { title: "Data, sync and backups", url: /data/ }
+- title: Guides
+  pages:
+      - { title: Writing dashboard, url: /guides/dashboard/ }
+      - { title: Track a project, url: /guides/project/ }
+- title: Help
+  pages:
+      - { title: Troubleshooting and FAQ, url: /faq/ }
+      - { title: Contributing, url: /contributing/ }

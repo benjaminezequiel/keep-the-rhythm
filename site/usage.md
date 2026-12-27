@@ -1,54 +1,43 @@
 ---
 layout: default
-title: Usage
+title: Quick start
+description: Open the sidebar, set a goal and choose your statistics.
 permalink: /usage/
 ---
 
-# Usage
+# Quick start
 
-## Basic Usage
+Counting starts when the plugin is turned on. Text that was already in your notes isn't counted as written today, so your totals start at zero.
 
-Once installed and enabled, Keep the Rhythm will automatically begin tracking your writing activity. To view your statistics:
+## Open the sidebar
 
-1. Click the Keep the Rhythm icon in the left sidebar or use the command `Open sidebar view`
-2. The plugin panel displays your heatmap, current statistics, and today's entries
-3. Set up your preferred units and data points by hovering and clicking on each slot
-4. Hover over any cell to see the exact word count of that day
+Select the calendar icon in Obsidian's left ribbon, or run the command **Keep the Rhythm: Open sidebar view**. The panel opens on the right. Type in any note and **Today** goes up.
 
-## Writing Goals
+## Set a daily goal
 
-Set and track your daily writing goals:
+Open **Settings → Keep the Rhythm** and change **Writing Goal**. It starts at 500 words. The bar under the **Today** slot fills as you get closer, and each day you reach the goal adds to your [streak]({{ '/goals/' | relative_url }}).
 
-1. Define your target word count per day in the plugin's settings
-2. Keep the Rhythm will track your streak of consecutive days meeting your goal
-3. View your current streak in the sidebar or through embedded slots
+## Choose your statistics
 
-> You can force the plugin to check previous dates when you change your writing goal by using the command `Check streak`
+Hover over a slot and select its settings icon to change what it shows. Select **+ ADD NEW SLOT** for another one, or drag slots to reorder them. [Slots]({{ '/slots/' | relative_url }}) lists every option.
 
-## Heatmap Customization
+<span id="data-slots"></span>
 
-Customize your heatmap appearance with various options:
+## Read the heatmap
 
-- Coloring Modes:
-    - `gradual`: Smooth gradient between colors
-    - `solid`: Single color intensity
-    - `stops`: Discrete color levels with thresholds
-    - `liquid`: Color fills cells from bottom up
-- Cell Shape: Choose between **rounded** (default) or **squared** cells
-- Interactive Navigation: Click cells to jump to daily notes (uses Obsidian's core plugin _Daily Notes_)
+Each cell is one day, and a stronger color means more writing. Hover over a cell for the exact count.
 
-## Data Slots
+Selecting a cell opens that day's daily note, and **creates it if it doesn't exist**. You can turn this off with **Clicking a Cell Opens its Daily Note** in settings.
 
-Display various writing statistics using customizable slots:
+## Put it in a note
 
-- Current: `CURRENT_FILE`, `CURRENT_DAY`, `CURRENT_WEEK`, `CURRENT_MONTH`, `CURRENT_YEAR`
-    - These are dynamic ranges calculated based on the start of the day/week/year
-- Historical Stats: `LAST_DAY`, `LAST_WEEK`, `LAST_MONTH`, `LAST_YEAR`
-    - These are calculated based on discrete ranges (24h, 7d, 30d, 365d)
-- Goal Tracking: `CURRENT_STREAK`
-- Vault Overview: `WHOLE_VAULT`
+Run **Keep the Rhythm: Insert KTR Heatmap code block** in a note, or paste this:
 
-**Options**:
+````markdown
+```ktr-heatmap
+OPTIONS
+WEEKS 26
+```
+````
 
-- Specify `WORDS` or `CHARS` for the count unit
-- Add `AVG` for average calculations where applicable
+[Using code blocks]({{ '/code-blocks/' | relative_url }}) covers the rest.

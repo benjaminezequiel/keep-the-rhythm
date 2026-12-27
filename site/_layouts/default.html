@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		{% seo %}
+		<script>
+			// Runs before first paint, so the page never flashes the wrong theme.
+			(function () {
+				var system = matchMedia("(prefers-color-scheme: dark)");
+				function apply() {
+					var saved = null;
+					try { saved = localStorage.getItem("ktr-theme"); } catch (e) {}
+					document.documentElement.dataset.theme = saved || (system.matches ? "dark" : "light");
+				}
+				apply();
+				system.addEventListener("change", apply);
+			})();
+		</script>
+		<link rel="stylesheet" href="{{ '/assets/css/docs.css' | relative_url }}" />
+		<script defer src="{{ '/assets/js/docs.js' | relative_url }}"></script>
+		{% include head-custom.html %}
+	</head>
+	<body data-search="{{ '/search.json' | relative_url }}">
+		<a class="skip" href="#content">Skip to content</a>
+		<header class="topbar">
+			<button class="menu-button" type="button" aria-expanded="false" aria-controls="sidebar">Menu</button>
+			<a href="{{ '/' | relative_url }}">{{ site.title }}</a>
+		</header>
+		<div class="shell">
+			<aside class="sidebar" id="sidebar">
+				<a class="brand" href="{{ '/' | relative_url }}">{{ site.title }}</a>
+				<div class="search">
+					<input id="search" type="search" placeholder="Search" aria-label="Search the documentation" autocomplete="off" />
+					<ul id="results" hidden></ul>
+				</div>
+				<nav aria-label="Documentation">
+					{% for section in site.data.nav %}
+					<p class="nav-title">{{ section.title }}</p>
+					<ul>
+						{% for item in section.pages %}
+						<li><a href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+						{% endfor %}
+					</ul>
+					{% endfor %}
+				</nav>
+				<div class="sidebar-foot">
+					<a href="https://github.com/{{ site.github_username }}/keep-the-rhythm">GitHub</a>
+					<div class="toggle" role="group" aria-label="Theme">
+						<button type="button" data-set-theme="light">Light</button>
+						<button type="button" data-set-theme="dark">Dark</button>
+					</div>
+				</div>
+			</aside>
+			<main id="content">
+				<article>
+					{{ content }}
+				</article>
+				{% assign found = false %}{% assign prev = nil %}{% assign next = nil %}
+				{% for section in site.data.nav %}{% for item in section.pages %}
+					{% if found and next == nil %}{% assign next = item %}{% endif %}
+					{% if item.url == page.url %}{% assign found = true %}{% endif %}
+					{% unless found %}{% assign prev = item %}{% endunless %}
+				{% endfor %}{% endfor %}
+				{% if found %}
+				<nav class="pager" aria-label="Previous and next page">
+					{% if prev %}<a href="{{ prev.url | relative_url }}"><span>Previous</span>{{ prev.title }}</a>{% endif %}
+					{% if next %}<a class="next" href="{{ next.url | relative_url }}"><span>Next</span>{{ next.title }}</a>{% endif %}
+				</nav>
+				{% endif %}
+				<footer class="credit">Designed by <a href="https://benjaminezequiel.com">Ezben</a></footer>
+			</main>
+			<nav class="toc" aria-label="On this page" hidden></nav>
+		</div>
+	</body>
+</html>

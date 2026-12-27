@@ -26,10 +26,14 @@ outside them is maintained by hand and preserved on regeneration.
 │   ├── backups.spec.ts
 │   ├── canvas.spec.ts
 │   ├── codeblocks.spec.ts
+│   ├── dailyNoteTemplate.spec.ts
+│   ├── embeddedEditors.spec.ts
+│   ├── entriesSummary.spec.ts
 │   ├── existingNotes.spec.ts
 │   ├── externalData.spec.ts
 │   ├── global-setup.ts
 │   ├── harness.ts
+│   ├── heatmapStartDate.spec.ts
 │   ├── playwright.config.ts
 │   ├── quitCrash.spec.ts
 │   ├── renameDelete.spec.ts
@@ -47,19 +51,48 @@ outside them is maintained by hand and preserved on regeneration.
 │   ├── mock-data.mjs
 │   └── version-bump.js
 ├── site — Jekyll documentation site (do not edit for plugin work)
+│   ├── _data
+│   │   └── nav.yml
 │   ├── _includes
-│   │   └── head-custom.html
+│   │   ├── head-custom.html
+│   │   └── shot.html
+│   ├── _layouts
+│   │   └── default.html
 │   ├── assets
+│   │   ├── css
+│   │   │   …
+│   │   ├── js
+│   │   │   …
+│   │   ├── screenshots
+│   │   │   …
 │   │   └── hero.png
 │   ├── CNAME
+│   ├── code-blocks
+│   │   ├── entries.md
+│   │   ├── filters.md
+│   │   ├── heatmap.md
+│   │   ├── index.md
+│   │   └── slots.md
 │   ├── Gemfile
+│   ├── guides
+│   │   ├── dashboard.md
+│   │   └── project.md
 │   ├── _config.yml
-│   ├── code-blocks.md
+│   ├── commands.md
+│   ├── contributing.md
+│   ├── counting.md
+│   ├── data.md
+│   ├── entries.md
 │   ├── faq.md
 │   ├── Gemfile.lock
+│   ├── goals.md
+│   ├── heatmap.md
 │   ├── index.md
 │   ├── installation.md
+│   ├── search.json
 │   ├── settings.md
+│   ├── sidebar.md
+│   ├── slots.md
 │   └── usage.md
 ├── src — Plugin source (TypeScript + React)
 │   ├── core
@@ -117,9 +150,12 @@ outside them is maintained by hand and preserved on regeneration.
 │   ├── backupRestore.test.ts
 │   ├── backups.test.ts
 │   ├── benchmark.test.ts
+│   ├── calendarDate.test.ts
 │   ├── canvasCounting.test.ts
 │   ├── codeBlockMount.test.ts
+│   ├── embeddedEditors.test.ts
 │   ├── entriesParse.test.ts
+│   ├── entriesSummary.test.ts
 │   ├── externalChanges.test.ts
 │   ├── externalSettings.test.ts
 │   ├── fastSwitch.test.ts
@@ -157,6 +193,8 @@ outside them is maintained by hand and preserved on regeneration.
 ├── .gitignore
 ├── .prettierrc
 ├── AGENTS.md
+├── data.sync-conflict-20261226-232029-SY5ZCFJ.json
+├── docker-compose.yml
 ├── esbuild.config.js
 ├── eslint.config.mts
 ├── global.d.ts
@@ -175,15 +213,15 @@ outside them is maintained by hand and preserved on regeneration.
 
 ## File Stats (auto-generated)
 
-Tracked files: 171
+Tracked files: 236
 
 | Top-level | Files |
 |---|---|
-| `src` | 74 |
-| `test` | 37 |
-| `e2e` | 17 |
+| `src` | 75 |
+| `site` | 67 |
+| `test` | 40 |
+| `e2e` | 21 |
 | `docs` | 12 |
-| `site` | 12 |
 | `scripts` | 3 |
 | `.github` | 2 |
 | `.gitignore` | 1 |
@@ -191,22 +229,22 @@ Tracked files: 171
 | `AGENTS.md` | 1 |
 | `LICENCE` | 1 |
 | `README.md` | 1 |
+| `data.sync-conflict-20261226-232029-SY5ZCFJ.json` | 1 |
+| `docker-compose.yml` | 1 |
 | `esbuild.config.js` | 1 |
-| `eslint.config.mts` | 1 |
-| `global.d.ts` | 1 |
 
 | Extension | Files |
 |---|---|
-| `.ts` | 104 |
-| `.md` | 19 |
+| `.ts` | 112 |
+| `.png` | 36 |
+| `.md` | 34 |
 | `.tsx` | 17 |
 | `.scss` | 8 |
-| `.json` | 5 |
-| `.yml` | 3 |
+| `.json` | 7 |
+| `.yml` | 5 |
+| `.js` | 4 |
 | `(none)` | 3 |
-| `.js` | 3 |
-| `.png` | 2 |
-| `.mjs` | 2 |
+| `.html` | 3 |
 
 <!-- AUTO:END -->
 
