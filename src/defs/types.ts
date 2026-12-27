@@ -91,6 +91,9 @@ export interface Settings {
 			showHeatmap: boolean;
 			showEntries: boolean;
 		};
+		/** Heatmap clicks filter the entries by day instead of opening the
+		 * daily note. */
+		filterEntriesByHeatmapDay: boolean;
 		slots: SlotConfig[];
 	};
 }
@@ -232,6 +235,7 @@ export const DEFAULT_SETTINGS: Settings = {
 			showEntries: true,
 			showHeatmap: true,
 		},
+		filterEntriesByHeatmapDay: false,
 		slots: [
 			{
 				index: 0,

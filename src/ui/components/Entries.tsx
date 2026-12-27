@@ -157,13 +157,7 @@ export const Entries = ({
 						/>
 					</Tooltip>
 					{onToggleFilterByHeatmapDay && (
-						<Tooltip
-							content={
-								filterByHeatmapDay
-									? "Filtering entries by heatmap day — click to stop"
-									: "Filter entries by heatmap day"
-							}
-						>
+						<Tooltip content="Toggle filtering entries by heatmap day">
 							<button
 								className={`todayEntries__heatmap-filter${
 									filterByHeatmapDay
@@ -171,7 +165,7 @@ export const Entries = ({
 										: ""
 								}`}
 								aria-pressed={filterByHeatmapDay}
-								aria-label="Filter entries by heatmap day"
+								aria-label="Toggle filtering entries by heatmap day"
 								ref={(el) => el && setIcon(el, "calendar-days")}
 								onMouseDown={onToggleFilterByHeatmapDay}
 							/>
