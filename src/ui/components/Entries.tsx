@@ -10,6 +10,7 @@ import { DailyActivity } from "../../db/types";
 import { Unit } from "../../defs/types";
 import { FileView, Notice, setIcon } from "obsidian";
 import { ManualEntryModal } from "../components/ManualEntry";
+import { describeEntries } from "./entriesSummary";
 import type { EntryFilter } from "@/core/codeBlocks";
 
 interface EntriesProps {
@@ -135,6 +136,11 @@ export const Entries = ({
 	};
 
 	const isToday = activeDate === today;
+	// The goal is for the whole day, so it says nothing about a filtered list.
+	const goalMet =
+		!filters?.length &&
+		(state.plugin.data.stats?.daysWithCompletedGoal?.includes(activeDate) ??
+			false);
 
 	return (
 		<div className="todayEntries__section">
@@ -179,6 +185,15 @@ export const Entries = ({
 						/>
 					</Tooltip>
 				</div>
+				{date && visibleEntries.length > 0 && (
+					<div className="todayEntries__summary">
+						{describeEntries(
+							visibleEntries.map(({ delta }) => delta),
+							unit,
+							goalMet,
+						)}
+					</div>
+				)}
 				{visibleEntries.length > 0 ? (
 					visibleEntries.map(({ entry, delta, isDeleted }) => {
 						const prefix = delta > 0 ? "+" : "";

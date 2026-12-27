@@ -145,3 +145,10 @@ button.todayEntries__heatmap-filter--active {
 	overflow: hidden;
 	position: relative;
 }
+
+.todayEntries__summary {
+	padding: 8px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
