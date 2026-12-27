@@ -52,6 +52,11 @@
 - **Risk**: without a baseline (e.g. after a fast file switch), the delta is computed against the current counts and reads as 0 — correct only because `resolveActivity` seeds the baseline first.
 - **Rule**: always resolve the activity before taking the delta; do not reorder `applyCounts`.
 
+### `editor-change` can carry part of a note
+- **File**: `src/core/events.ts` (`isWholeNoteEditor`), `src/main.ts` (`initializeEvents`)
+- **Risk**: Kanban and Lineage edit one card in an editor whose `info.file` is the whole board; counting that text as the file recorded large negative deltas (#89).
+- **Rule**: only count an editor that is its tab's own view; everything else is counted by `handleVaultModify` when the file is saved.
+
 ### Excluded paths are not applied to deletes
 - **File**: `src/core/events.ts` (`isExcludedFile` used by editor/vault-modify handlers only)
 - **Risk**: an excluded file's row would linger forever if delete handling also filtered.

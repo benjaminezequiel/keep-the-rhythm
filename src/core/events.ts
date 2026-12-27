@@ -35,6 +35,17 @@ function isExcludedFile(file: TFile): boolean {
 	return isPathExcluded(file.path, patterns);
 }
 
+/** Whether an editor holds a whole note. Plugins such as Kanban and
+ * Lineage edit one card at a time in an editor that names the whole board
+ * as its file, so its text cannot be counted as the file's content. Only
+ * the view a tab actually shows is trusted; other edits are counted by
+ * handleVaultModify once the file is saved. */
+export function isWholeNoteEditor(
+	info: MarkdownView | MarkdownFileInfo,
+): boolean {
+	return info instanceof MarkdownView && info.leaf?.view === info;
+}
+
 let dbUpdateTimeout: number | null = null;
 // One pending activity per file: a single slot dropped the previous file's
 // flush when the user switched files within the debounce window (Phase 4).

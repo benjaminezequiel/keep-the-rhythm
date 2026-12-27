@@ -506,6 +506,7 @@ export default class KeepTheRhythm extends Plugin {
 	private initializeEvents() {
 		this.registerEvent(
 			this.app.workspace.on("editor-change", (editor, info) => {
+				if (!events.isWholeNoteEditor(info)) return;
 				void events.handleEditorChange(editor, info, this);
 			}),
 		);
