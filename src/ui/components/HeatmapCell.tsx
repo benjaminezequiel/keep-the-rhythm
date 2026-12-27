@@ -1,4 +1,4 @@
-import { getLeafWithFile } from "../../utils/utils";
+import { getFileNameWithoutExtension, getLeafWithFile } from "../../utils/utils";
 import { formatDate } from "@/utils/dateUtils";
 import React from "react";
 import { HeatmapColorModes } from "../../defs/types";
@@ -7,6 +7,7 @@ import { Tooltip } from "./Tooltip";
 import {
 	createDailyNoteViaPlugin,
 	getCorePluginSettings,
+	renderDailyNoteTemplate,
 } from "../../utils/windowUtility";
 import { state } from "@/core/pluginState";
 import { moment as _moment } from "obsidian";
@@ -16,10 +17,29 @@ const moment = _moment as unknown as typeof _moment.default;
 interface DailyNotesSettings {
 	folder?: string;
 	format?: string;
+	template?: string;
 }
 
 function isDailyNotesSettings(value: unknown): value is DailyNotesSettings {
 	return typeof value === "object" && value !== null;
+}
+
+/** The text a new daily note starts with: its template, or nothing. */
+async function getDailyNoteContent(
+	templatePath: string | undefined,
+	date: string,
+	title: string,
+): Promise<string> {
+	if (!templatePath?.trim()) return "";
+	const path = obsidian.normalizePath(templatePath.trim());
+	const { vault } = state.plugin.app;
+	const file =
+		vault.getFileByPath(path) ?? vault.getFileByPath(`${path}.md`);
+	if (!file) {
+		new obsidian.Notice(`KTR: Daily note template not found: ${path}`);
+		return "";
+	}
+	return renderDailyNoteTemplate(await vault.cachedRead(file), date, title);
 }
 
 interface HeatmapCellProps {
@@ -86,15 +106,22 @@ export const HeatmapCell = React.memo(function HeatmapCell({
 					.openFile(existingFile);
 			}
 		} else {
-			// Prefer the Daily Notes plugin so its template is applied;
-			// fall back to a plain empty note when it is unavailable.
+			// Obsidian versions without this internal method (1.15 among
+			// them) need the template filled in here.
 			const created = await createDailyNoteViaPlugin(
 				moment(date, "YYYY-MM-DD").toDate(),
 			);
 			const newFile =
 				created instanceof obsidian.TFile
 					? created
-					: await state.plugin.app.vault.create(notePath, "");
+					: await state.plugin.app.vault.create(
+							notePath,
+							await getDailyNoteContent(
+								dailyNotesSettings.template,
+								date,
+								getFileNameWithoutExtension(notePath),
+							),
+						);
 			await state.plugin.app.workspace.getLeaf(true).openFile(newFile);
 		}
 	};

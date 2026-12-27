@@ -2,6 +2,7 @@ import { describe, expect, it, afterEach } from "@jest/globals";
 import {
 	createDailyNoteViaPlugin,
 	getCorePluginSettings,
+	renderDailyNoteTemplate,
 } from "../src/utils/windowUtility";
 
 function setInternalPlugins(plugins: Record<string, unknown>) {
@@ -66,5 +67,27 @@ describe("createDailyNoteViaPlugin", () => {
 		await expect(
 			createDailyNoteViaPlugin(new Date()),
 		).resolves.toBeNull();
+	});
+});
+
+describe("#123 renderDailyNoteTemplate", () => {
+	const render = (template: string) =>
+		renderDailyNoteTemplate(template, "2026-10-06", "Tuesday $& note");
+
+	it("uses the note's own day, with or without a format", () => {
+		expect(render("# {{date:dddd MMMM Do, YYYY}}\n{{date}}")).toBe(
+			"# Tuesday October 6th, 2026\n2026-10-06",
+		);
+	});
+
+	it("fills in the title and the time, ignoring case and spaces", () => {
+		expect(render("{{ Title }}")).toBe("Tuesday $& note");
+		expect(render("{{time}} {{time:YYYY}}")).toMatch(/^\d\d:\d\d \d{4}$/);
+	});
+
+	it("leaves everything else alone", () => {
+		expect(render("{{other}} <% tp.date.now() %>")).toBe(
+			"{{other}} <% tp.date.now() %>",
+		);
 	});
 });

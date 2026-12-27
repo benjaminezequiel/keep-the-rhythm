@@ -1,3 +1,7 @@
+import { moment as _moment } from "obsidian";
+
+const moment = _moment as unknown as typeof _moment.default;
+
 interface CorePluginSettings {
 	options?: unknown;
 	createDailyNote?: (date: Date) => Promise<unknown>;
@@ -40,4 +44,23 @@ export async function createDailyNoteViaPlugin(
 		// Fall through to the caller's fallback.
 	}
 	return null;
+}
+
+/** Fills in a daily note template for `date`, with the placeholders the
+ * Daily Notes core plugin supports. `{{date}}` is the note's own day, not
+ * the day it was created on; `{{time}}` is the current time. */
+export function renderDailyNoteTemplate(
+	template: string,
+	date: string,
+	title: string,
+): string {
+	const day = moment(date, "YYYY-MM-DD");
+	return template
+		.replace(/{{\s*title\s*}}/gi, () => title)
+		.replace(/{{\s*date\s*(?::([^}]+))?}}/gi, (_, format?: string) =>
+			day.format(format?.trim() || "YYYY-MM-DD"),
+		)
+		.replace(/{{\s*time\s*(?::([^}]+))?}}/gi, (_, format?: string) =>
+			moment().format(format?.trim() || "HH:mm"),
+		);
 }
