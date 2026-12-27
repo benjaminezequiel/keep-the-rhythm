@@ -69,21 +69,19 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					key: "preferredUnit",
 					type: "dropdown",
 					title: "Preferred Unit",
-					description: "Default unit used when displaying counts.",
 					options: { WORD: "Words", CHAR: "Characters" },
 				},
 				{
 					key: "enabledLanguages",
 					type: "custom",
 					title: "Enabled Languages",
-					description: "Select which writing systems to count.",
+					description: "Writing systems to count.",
 				},
 				{
 					key: "dailyWritingGoal",
 					type: "number",
 					title: "Writing Goal",
-					description:
-						"Amount of words you intend to write on a day.",
+					description: "Words per day.",
 					placeholder: "500",
 				},
 				{
@@ -91,28 +89,28 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					type: "toggle",
 					title: "Don't count comments",
 					description:
-						"Text inside %% comments %% won't be counted. Changing this won't retroactively update your history.",
+						"Skips text inside %% comments %%. Past days stay the same.",
 				},
 				{
 					key: "ignoreTasks",
 					type: "toggle",
 					title: "Don't count tasks",
 					description:
-						"Task lines like \"- [ ] buy milk\" won't be counted at all. Checkbox syntax is always excluded regardless of this setting. Changing this won't retroactively update your history.",
+						'Skips lines like "- [ ] buy milk". Past days stay the same.',
 				},
 				{
 					key: "ignoreDeletedFiles",
 					type: "toggle",
 					title: "Ignore deleted files",
 					description:
-						"Deleting a file won't subtract its words and characters from your daily totals.",
+						"Deleting a file won't lower your daily count.",
 				},
 				{
 					key: "dayStartHour",
 					type: "number",
 					title: "Day starts at hour",
 					description:
-						"The plugin's \"today\" starts at this hour (0-23) instead of midnight. Editing before it counts toward the previous day.",
+						"From 0 to 23. Anything written earlier counts for the day before.",
 					placeholder: "0",
 				},
 				{
@@ -120,7 +118,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					type: "custom",
 					title: "Excluded paths",
 					description:
-						"One regular expression per line, tested against file paths. Matching files are never tracked and are skipped in whole-vault counts. Invalid expressions are ignored.",
+						"One regular expression per line. Matching files are not counted.",
 				},
 			],
 		},
@@ -157,8 +155,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					key: "heatmapConfig.startDate",
 					type: "date",
 					title: "Custom Start Date",
-					description:
-						"Makes the heatmap start from a specific date (like the start of the year).",
 				},
 				{
 					key: "heatmapConfig.numberOfWeeks",
@@ -169,29 +165,23 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					key: "heatmapConfig.intensityMode",
 					type: "custom",
 					title: "Coloring Mode",
-					description: "Changes how the heatmap cells are filled.",
 				},
 				{
 					key: "heatmapConfig.intensityStops",
 					type: "custom",
 					title: "Intensity thresholds",
-					description:
-						"Changes how the color of each cell is calculated.",
+					description: "Counts at which a cell gets darker.",
 				},
 
 				{
 					key: "heatmapConfig.colors[light]",
 					type: "custom",
 					title: "Light Theme Colors",
-					description:
-						"Colors used to paint each cell, ranges vary based on coloring mode.",
 				},
 				{
 					key: "heatmapConfig.colors[dark]",
 					type: "custom",
 					title: "Dark Theme Colors",
-					description:
-						"Colors used to paint each cell, ranges vary based on coloring mode.",
 				},
 			],
 		},
@@ -203,22 +193,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					key: "sidebarConfig.visibility.showSlots",
 					type: "toggle",
 					title: "Show overview",
-					description:
-						"Display the overview section in the word count heatmap.",
 				},
 				{
 					key: "sidebarConfig.visibility.showEntries",
 					type: "toggle",
 					title: "Show today's entries",
-					description:
-						"Display which files were edited today and their respective word counts.",
 				},
 				{
 					key: "sidebarConfig.visibility.showHeatmap",
 					type: "toggle",
 					title: "Show heatmap",
-					description:
-						"Displays a heatmap with historic writing data.",
 				},
 			],
 		},
@@ -231,14 +215,13 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					type: "toggle",
 					title: "Automatic Backups",
 					description:
-						"For safety, disabling this does not delete existing back-ups, you have to do it manually.",
+						"Turning this off keeps the backups you already have.",
 				},
 				{
 					key: "backupConfig.folderPath",
 					type: "custom",
 					title: "Backup Folder Path",
-					description:
-						"Location where backup files will be stored (relative to vault root).",
+					description: "Relative to the vault.",
 					placeholder: ".keep-the-rhythm",
 					visibleWhen: { "backupConfig.enabled": true },
 				},
@@ -246,8 +229,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					key: "backupConfig.maxNumberOfBackups",
 					type: "number",
 					title: "Maximum Number of Backups",
-					description:
-						"How many backup files to keep. Older backups will be automatically deleted.",
+					description: "Older ones are deleted.",
 					placeholder: "3",
 					visibleWhen: { "backupConfig.enabled": true },
 				},
@@ -255,8 +237,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
 					key: "backupConfig.actions",
 					type: "custom",
 					title: "Backup Actions",
-					description:
-						"Delete backups beyond the maximum right now, without waiting for the next automatic backup.",
 					visibleWhen: { "backupConfig.enabled": true },
 				},
 			],
