@@ -1,4 +1,4 @@
-import { formatDate } from "@/utils/dateUtils";
+import { formatDate, parseCalendarDate } from "@/utils/dateUtils";
 import {
 	App,
 	PluginSettingTab,
@@ -119,22 +119,21 @@ export class SettingsTab extends PluginSettingTab {
 	}
 
 	private renderDateControl(setting: Setting, config: SettingItem) {
-		const currentValue = getByPath(this.settings, config.key);
+		const currentValue = getByPath(this.settings, config.key) as
+			| string
+			| undefined;
 
 		setting.addText((text) => {
 			text.inputEl.setAttribute("type", "date");
-			const dateValue =
-				currentValue instanceof Date ? currentValue : new Date();
-			text.setValue(formatDate(dateValue)).onChange(async (value) => {
-				const date = value ? new Date(value) : null;
-				setByPath(this.settings, config.key, date);
+			const date = parseCalendarDate(currentValue);
+			text.setValue(date ? formatDate(date) : "").onChange(async (value) => {
+				setByPath(this.settings, config.key, value || undefined);
 				await this.plugin.updateAndSaveEverything();
 			});
 		});
 		setting.addButton((btn) => {
 			btn.setIcon("trash")
 				.setTooltip("Clear date")
-				.setDisabled(currentValue !== "")
 				.onClick(async () => {
 					// Clear the date in settings
 					setByPath(this.settings, config.key, undefined);

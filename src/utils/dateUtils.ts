@@ -63,3 +63,25 @@ export function getDateBasedOnIndex(index: number) {
 export function getCurrentTimeKey() {
 	return floorMomentToFive(moment()).format("HH:mm");
 }
+
+/** Reads a calendar date as local midnight. `new Date("2025-01-01")` is
+ * midnight UTC, which is still the previous day west of Greenwich.
+ * Older versions of the settings tab saved such UTC timestamps, so only
+ * the date part of those is used. Returns undefined when invalid. */
+export function parseCalendarDate(
+	value: string | Date | null | undefined,
+): Date | undefined {
+	if (!value) return undefined;
+	const parsed = value instanceof Date ? value : new Date(value);
+	const text =
+		value instanceof Date
+			? isNaN(parsed.getTime())
+				? ""
+				: parsed.toISOString()
+			: value.trim();
+	if (/^\d{4}-\d{2}-\d{2}/.test(text)) {
+		const day = moment(text.slice(0, 10), "YYYY-MM-DD", true);
+		return day.isValid() ? day.toDate() : undefined;
+	}
+	return isNaN(parsed.getTime()) ? undefined : parsed;
+}

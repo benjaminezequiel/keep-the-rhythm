@@ -4,7 +4,7 @@ import * as RadixTooltip from "@radix-ui/react-tooltip";
 import jsep from "jsep";
 import { weekdaysNames, monthNames } from "../texts";
 import { getDateForCell, getDayIndex, sumTimeEntries } from "@/utils/utils";
-import { formatDate } from "@/utils/dateUtils";
+import { formatDate, parseCalendarDate } from "@/utils/dateUtils";
 import { DailyActivity } from "@/db/types";
 import { Unit, HeatmapColorModes, HeatmapConfig } from "@/defs/types";
 import { HeatmapCell } from "./HeatmapCell";
@@ -117,7 +117,7 @@ export const Heatmap = ({
 	// useLiveQuery dependency that changed constantly (2.3).
 	const baseDateKey = heatmapConfig.startDate;
 	const baseDate = useMemo(
-		() => (baseDateKey ? new Date(baseDateKey) : undefined),
+		() => parseCalendarDate(baseDateKey),
 		[baseDateKey],
 	);
 
@@ -179,11 +179,8 @@ export const Heatmap = ({
 				weekStartMondayIndex,
 			);
 
-			const localDate = new Date(
-				date.getTime() - date.getTimezoneOffset() * 60000,
-			);
-			const month = localDate.getMonth();
-			const dayOfMonth = localDate.getDate();
+			const month = date.getMonth();
+			const dayOfMonth = date.getDate();
 
 			if (month !== lastMonth && dayOfMonth <= 7) {
 				labels.push({
