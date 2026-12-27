@@ -4,6 +4,7 @@
 @use "./slot" as *;
 @use "./entries" as *;
 @use "./settings" as *;
+@use "./recap" as *;
 
 .heatmap-codeblock {
 	width: fit-content;

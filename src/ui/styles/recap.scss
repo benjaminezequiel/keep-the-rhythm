@@ -1,0 +1,1545 @@
+$inset: 28px;
+$ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+// The dialog is only a stage: each card of the pile is its own surface.
+
+.ktr-recap-container {
+	overflow: hidden;
+
+	// The controls have no surface, so what is behind them is softened.
+	.modal-bg {
+		// Obsidian sets this inline; the color below has its own alpha.
+		opacity: 1 !important;
+		background: color-mix(
+			in srgb,
+			var(--background-secondary) 60%,
+			transparent
+		);
+		backdrop-filter: blur(5px);
+		animation: ktr-recap-backdrop 200ms ease-out;
+	}
+}
+
+@keyframes ktr-recap-backdrop {
+	from {
+		background: transparent;
+		backdrop-filter: blur(0);
+	}
+}
+
+@keyframes ktr-recap-fade {
+	from {
+		opacity: 0;
+	}
+}
+
+// Obsidian sets the shadow through the container.
+.modal-container.ktr-recap-container .modal.ktr-recap-modal {
+	// Between the pile and the controls, the same above and below. The edges
+	// of up to three cards show in the upper one.
+	--frame-gap: 32px;
+	--pile-gap: 8px;
+	--controls: var(--input-height);
+	// For the colors and shapes, where they are below the dialog.
+	--looks-height: 36px;
+	// Distance from the dialog's sides to the overview, which is wider than
+	// the dialog.
+	--wide-side: calc(50% - min(480px, 50vw - var(--wide-gap)));
+	// Room for the colors next to it.
+	--wide-gap: 52px;
+	--dialog-width: 720px;
+	// Obsidian limits dialogs to this part of the window.
+	--recap-height: min(720px, 85vh);
+	// Distance from the sides to the portrait card, the narrowest one. The
+	// controls are as wide as that on every card, so they never move.
+	--narrow-side: max(
+		0px,
+		calc(
+			50% -
+				(var(--recap-height) - 2 * (var(--controls) + var(--frame-gap))) *
+				0.4
+		)
+	);
+	height: var(--recap-height);
+	padding: 0;
+	border: none;
+	background: none;
+	box-shadow: none;
+	corner-shape: initial;
+	overflow: visible;
+
+	.modal-header {
+		margin: 0;
+	}
+	.modal-content {
+		display: flex;
+		flex: 1;
+		min-height: 0;
+		margin: 0;
+		padding: 0;
+		overflow: visible;
+	}
+	// The close button; Obsidian 1.16 changed its class.
+	.modal-header-button,
+	.modal-close-button {
+		// Level with the header, above the pile.
+		top: 0;
+		right: calc(var(--narrow-side) + 2px) !important;
+		height: var(--controls);
+		z-index: 11;
+	}
+}
+
+.ktr-recap__hidden,
+.ktr-recap-modal .modal-title {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.ktr-recap {
+	--recap-color: var(--light-4);
+	--recap-soft: color-mix(
+		in srgb,
+		var(--recap-color) 45%,
+		var(--background-primary)
+	);
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	font-size: var(--font-ui-medium);
+	font-variant-numeric: tabular-nums;
+
+	.theme-dark & {
+		--recap-color: var(--dark-4);
+	}
+}
+
+// Digits of equal width. Buttons do not inherit it, because Obsidian sets
+// their whole font.
+.ktr-recap *,
+.tooltip-content {
+	font-variant-numeric: tabular-nums;
+}
+
+// Pile
+
+.ktr-recap__sheet {
+	position: absolute;
+	inset: calc(var(--controls) + var(--frame-gap)) 0;
+
+	&[data-card="overview"] {
+		right: var(--wide-side);
+		left: var(--wide-side);
+	}
+	// Portrait, 4 by 5: as high as the other cards, or on a phone as wide.
+	&[data-card="share"] {
+		right: auto;
+		left: 50%;
+		aspect-ratio: 4 / 5;
+		translate: -50% 0;
+
+	}
+	// The wider cards would stick out behind it.
+	.is-sharing > &:not(.is-active) {
+		opacity: 0;
+	}
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--modal-radius);
+	corner-shape: var(--corner-shape);
+	background: var(--background-primary);
+	overflow: hidden;
+	transform-origin: top center;
+	transform: translateY(calc(var(--depth) * -1 * var(--pile-gap)))
+		scale(calc(1 - var(--depth) * 0.035));
+	transition:
+		transform 380ms $ease,
+		opacity 140ms ease-out,
+		visibility 0s;
+
+	// Cards darken as they go down the pile.
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		background: var(--background-secondary-alt);
+		opacity: calc(var(--depth) * 0.3);
+		pointer-events: none;
+		transition: opacity 380ms $ease;
+	}
+
+	// Only one shadow, so that they do not add up under the pile.
+	&.is-active {
+		box-shadow: var(--shadow-l);
+	}
+	&.is-ahead {
+		transform: translateY(180px) rotate(2deg);
+		opacity: 0;
+		visibility: hidden;
+		transition:
+			transform 200ms ease-in,
+			opacity 160ms ease-in,
+			visibility 0s 200ms;
+	}
+	&.is-buried {
+		opacity: 0;
+	}
+}
+
+.ktr-recap__body {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	overflow-y: auto;
+}
+
+// The content follows its card in, one element after the other. Cards that
+// were seen before stay as they are, so going back does not replay this.
+
+.ktr-recap__story > *,
+.ktr-recap__visual > *,
+.ktr-recap__strip > *,
+.ktr-recap__tile > * {
+	transition:
+		opacity 240ms ease-out,
+		transform 340ms $ease;
+	transition-delay: calc(60ms + var(--order, 0) * 30ms);
+
+	.is-ahead & {
+		opacity: 0;
+		transform: translateY(14px);
+		// Reset while the card is hidden, ready for the next time.
+		transition: none 200ms;
+	}
+}
+
+@for $i from 1 through 4 {
+	.ktr-recap__story > :nth-child(#{$i}) {
+		--order: #{$i - 1};
+	}
+	.ktr-recap__visual > :nth-child(#{$i}) {
+		--order: #{$i + 1};
+	}
+	.ktr-recap__strip > :nth-child(#{$i}) {
+		--order: #{$i + 2};
+	}
+}
+
+@for $i from 1 through 9 {
+	.ktr-recap__main > :nth-child(#{$i}),
+	.ktr-recap__side > :nth-child(#{$i}) {
+		--order: #{1 + $i * 0.6};
+	}
+}
+
+// Controls, floating above and below the pile without a surface
+
+.ktr-recap__header,
+.ktr-recap__nav {
+	position: absolute;
+	right: var(--narrow-side);
+	left: var(--narrow-side);
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	height: var(--controls);
+	padding: 0 6px;
+}
+
+.ktr-recap__header {
+	top: 0;
+	gap: 12px;
+	// Room for the dialog's close button.
+	padding-right: 38px;
+}
+
+.ktr-recap__year {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	margin-left: -4px;
+	font-weight: var(--font-medium);
+
+	button:disabled {
+		opacity: 0.3;
+		pointer-events: none;
+	}
+}
+
+.ktr-recap__counter {
+	min-width: 4ch;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	text-align: right;
+}
+
+.ktr-recap__progress {
+	display: flex;
+	flex: 1;
+	gap: 4px;
+
+	// The line is thin, the button around it is easier to hit.
+	button {
+		flex: 1;
+		min-width: 0;
+		height: 20px;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-s);
+		box-shadow: none;
+		background: none;
+		cursor: pointer;
+
+		&::before {
+			content: "";
+			width: 100%;
+			height: 3px;
+			border-radius: 2px;
+			background: var(--background-modifier-border);
+			transition: background 300ms ease;
+		}
+		&:hover::before {
+			background: var(--text-faint);
+		}
+		&.is-done::before {
+			background: var(--recap-color);
+		}
+		&:focus-visible {
+			box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+		}
+	}
+}
+
+.ktr-recap__nav {
+	bottom: 0;
+	justify-content: space-between;
+
+	// Only text, without a surface.
+	button {
+		gap: 8px;
+		height: 100%;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-s);
+		box-shadow: none;
+		background: none;
+		color: var(--text-muted);
+		cursor: pointer;
+		transition: color 120ms ease;
+
+		&:hover {
+			box-shadow: none;
+			background: none;
+			color: var(--text-normal);
+		}
+		&:focus-visible {
+			box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+		}
+		&:disabled {
+			opacity: 0.4;
+			cursor: default;
+			color: var(--text-muted);
+		}
+		&.is-primary {
+			color: var(--text-normal);
+			font-weight: var(--font-medium);
+		}
+	}
+	.ktr-recap__exports {
+		display: flex;
+		gap: 24px;
+		height: 100%;
+		animation: ktr-recap-fade 140ms 160ms ease-out both;
+	}
+	kbd {
+		padding: 0;
+		border: none;
+		background: none;
+		box-shadow: none;
+		color: inherit;
+		font-family: inherit;
+		opacity: 0.6;
+	}
+}
+
+// Colors and shapes to choose from, to the right of the open card.
+.ktr-recap__looks {
+	// From the dialog's side to that of the card.
+	--card-side: 0px;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: calc(100% - var(--card-side) + 14px);
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 20px;
+	transition: left 340ms $ease;
+
+	[data-active="overview"] > & {
+		--card-side: var(--wide-side);
+	}
+	[data-active="share"] > & {
+		--card-side: var(--narrow-side);
+	}
+	> div {
+		display: flex;
+		flex-direction: column;
+	}
+	// No room at the side: a row below the navigation.
+	@media (max-width: 820px) {
+		top: 100%;
+		right: var(--narrow-side);
+		bottom: auto;
+		left: var(--narrow-side);
+		flex-direction: row;
+		align-items: center;
+		height: var(--looks-height);
+		transition: none;
+
+		> div {
+			flex-direction: row;
+		}
+	}
+	button {
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-s);
+		box-shadow: none;
+		background: none;
+		color: var(--text-faint);
+		cursor: pointer;
+
+		&:hover {
+			box-shadow: none;
+			background: none;
+			color: var(--text-muted);
+		}
+		&:focus-visible {
+			box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+		}
+		&[aria-pressed="true"] {
+			color: var(--recap-color);
+		}
+	}
+	svg {
+		width: 13px;
+		height: 13px;
+		fill: currentcolor;
+	}
+}
+
+.ktr-recap__swatch {
+	--swatch: var(--swatch-light);
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: var(--swatch);
+
+	.theme-dark & {
+		--swatch: var(--swatch-dark);
+	}
+	[aria-pressed="true"] > & {
+		outline: 1.5px solid var(--swatch);
+		outline-offset: 2px;
+	}
+}
+
+// Cards
+
+.ktr-recap__layout {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+	gap: 24px;
+	padding: 28px $inset 24px;
+	// Content that is still moving in must not cause a scrollbar.
+	overflow: clip;
+}
+
+.ktr-recap__story {
+	overflow-wrap: anywhere;
+
+	h2 {
+		margin: 0;
+		font-size: 20px;
+		font-weight: var(--font-semibold);
+		line-height: 1.2;
+		letter-spacing: -0.02em;
+		text-wrap: balance;
+	}
+	p {
+		margin: 8px 0 0;
+		line-height: 1.5;
+		color: var(--text-muted);
+
+		&.is-balanced {
+			text-wrap: balance;
+		}
+	}
+}
+
+.ktr-recap__highlight {
+	font-weight: var(--font-medium);
+	color: var(--text-normal);
+}
+
+.ktr-recap__visual {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 24px;
+	min-height: 0;
+
+	// Charts stay in the middle of the room that is left.
+	justify-content: center;
+
+	.ktr-recap__chart {
+		flex: 0 1 260px;
+
+		&:not(:only-child) {
+			flex-basis: 130px;
+		}
+		& + .ktr-recap__chart {
+			margin-top: 28px;
+		}
+	}
+}
+
+.ktr-recap__total {
+	margin-top: 4px;
+	font-size: 64px;
+	font-weight: var(--font-semibold);
+	line-height: 1.1;
+	letter-spacing: -0.03em;
+
+	span {
+		font-size: var(--font-ui-large);
+		font-weight: var(--font-medium);
+		letter-spacing: 0;
+		color: var(--text-muted);
+	}
+}
+
+.ktr-recap__label,
+.ktr-recap__detail {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.ktr-recap__value {
+	overflow: hidden;
+	font-size: 20px;
+	font-weight: var(--font-semibold);
+	letter-spacing: -0.01em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+// Word field
+
+.ktr-recap__field {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 12px;
+	min-height: 160px;
+	margin: 0;
+
+}
+
+// A note from the author, closing the first card.
+.ktr-recap__author {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 4px 16px;
+	margin: 0 (-$inset) -24px;
+	padding: 14px $inset;
+	border-top: 1px solid var(--background-modifier-border);
+
+	a {
+		color: var(--text-muted);
+		text-decoration: underline;
+		text-decoration-color: var(--text-faint);
+		text-underline-offset: 3px;
+
+		&:hover {
+			color: var(--text-normal);
+		}
+	}
+}
+
+// Sized by the card, not by the pixels of the canvas in it.
+.ktr-recap__canvas {
+	position: relative;
+	flex: 1;
+
+	canvas {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		// The shader reads its two colors from here.
+		color: var(--recap-color);
+		outline: 0 solid var(--text-normal);
+	}
+}
+
+.ktr-recap__dot-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(10px, 1fr));
+	gap: 3px;
+
+	span {
+		aspect-ratio: 1;
+		border-radius: 2px;
+		background: var(--recap-color);
+	}
+}
+
+// Between the heading and the number strip.
+.ktr-recap__layout .ktr-recap__heatmap {
+	margin: auto 0;
+
+	// Its own margin would take a part of the room and push this up.
+	& + .ktr-recap__strip {
+		margin-top: 0;
+	}
+}
+
+// Heatmap: cells stretch so that it is exactly as wide as the text.
+
+.ktr-recap__heatmap {
+	.heatmap-container,
+	.heatmap-wrapper {
+		width: 100%;
+	}
+	.heatmap-wrapper {
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: none;
+		// The last weekday label is a little taller than its row.
+		overflow: visible;
+	}
+	.heatmap-content {
+		width: 100%;
+		align-items: stretch;
+		mask-image: none;
+	}
+	.month-labels {
+		position: relative;
+		width: 100%;
+		// Overrides the fixed columns that the heatmap sets inline.
+		grid-template-columns: repeat(53, minmax(0, 1fr)) !important;
+	}
+	.month-label {
+		white-space: nowrap;
+	}
+	.heatmap-new-grid {
+		display: flex;
+		width: 100%;
+		gap: 2px;
+		padding: 0;
+	}
+	.heatmap-column {
+		display: flex;
+		flex: 1 1 0;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+	.heatmap-square {
+		width: 100%;
+		height: auto;
+		aspect-ratio: 1;
+		cursor: default !important;
+	}
+	.week-day-labels {
+		top: 18px;
+		bottom: 0;
+		justify-content: space-between;
+		background: none;
+	}
+	.week-day-label {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		min-height: 0;
+		height: auto;
+		line-height: 1;
+	}
+	// The recap is in words.
+	.heatmap-unit-toggle {
+		display: none;
+	}
+}
+
+// Number strip
+
+.ktr-recap__strip {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	// Closes the card, edge to edge.
+	margin: auto (-$inset) -24px;
+	border-top: 1px solid var(--background-modifier-border);
+
+	> div {
+		min-width: 0;
+		padding: 22px 16px 22px $inset;
+
+		& + div {
+			position: relative;
+			border-left: 1px solid var(--background-modifier-border);
+
+			// A small cross where the lines meet.
+			&::before {
+				content: "";
+				position: absolute;
+				top: -5px;
+				left: -5px;
+				width: 9px;
+				height: 9px;
+				background:
+					linear-gradient(var(--recap-color) 0 0) center / 9px 1px
+						no-repeat,
+					linear-gradient(var(--recap-color) 0 0) center / 1px 9px
+						no-repeat;
+			}
+		}
+	}
+	dd {
+		margin: 0;
+	}
+	.ktr-recap__detail {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+// Charts
+
+.ktr-recap__chart {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.ktr-recap__chart-title {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 8px;
+}
+
+.ktr-recap__columns {
+	--scale-width: 52px;
+	--axis-height: calc(var(--font-ui-smaller) * 1.5 + 4px);
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-height: 104px;
+	padding-right: var(--scale-width);
+}
+
+// Lines at the highest value and the average, as high as the bars, with
+// their values to the right of them.
+.ktr-recap__scale {
+	position: absolute;
+	inset: 0 0 var(--axis-height);
+	font-size: var(--font-ui-smaller);
+	line-height: 1;
+	color: var(--text-muted);
+	pointer-events: none;
+
+	// --value is the average as a part of the highest value.
+	--average-top: calc((1 - var(--value)) * 100%);
+
+	> div {
+		position: absolute;
+		right: var(--scale-width);
+		left: 0;
+
+		&.is-highest {
+			top: 0;
+			border-top: 1px solid var(--background-modifier-border);
+		}
+		&.is-average {
+			top: var(--average-top);
+			border-top: 1px dashed var(--text-faint);
+		}
+	}
+	> span {
+		position: absolute;
+		left: calc(100% - var(--scale-width) + 6px);
+		white-space: nowrap;
+
+		&.is-highest {
+			top: 0;
+			transform: translateY(-3px);
+		}
+		&.is-average {
+			// Never over the value above it.
+			top: max(var(--average-top), 18px);
+			transform: translateY(-50%);
+		}
+	}
+}
+
+// The whole column reacts to the pointer, not only the bar.
+.ktr-recap__column {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-width: 0;
+
+	&:hover .ktr-recap__bar {
+		background: var(--interactive-accent);
+	}
+}
+
+.ktr-recap__track {
+	display: flex;
+	flex: 1;
+	align-items: flex-end;
+	justify-content: center;
+	padding: 0 2px;
+}
+
+.ktr-recap__bar {
+	width: 100%;
+	// The value as a part of the highest one.
+	height: calc(var(--value) * 100%);
+	min-height: 4px;
+	border-radius: 6px;
+	background: var(--recap-soft);
+	transition: height 400ms $ease;
+
+	&.is-peak {
+		background: var(--recap-color);
+	}
+}
+
+.ktr-recap__axis {
+	flex: none;
+	height: 1.5em;
+	margin-top: 4px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	white-space: nowrap;
+	text-align: center;
+
+	// Hour labels are wider than their column, so they start at its edge.
+	.is-hours & {
+		text-align: left;
+	}
+}
+
+// Length
+
+.ktr-recap__slider {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 12px;
+	color: var(--text-muted);
+
+	input {
+		flex: 1;
+		max-width: 280px;
+	}
+	output {
+		min-width: 5ch;
+		color: var(--text-normal);
+	}
+}
+
+.ktr-recap__lengths {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	justify-content: center;
+	gap: 16px;
+	// Three rows, also when there is no landmark on one side.
+	min-height: 190px;
+}
+
+.ktr-recap__length {
+	color: var(--text-muted);
+
+	&.is-own {
+		color: var(--text-normal);
+		font-weight: var(--font-medium);
+	}
+}
+
+// A dimension line, as on a technical drawing: |---- 330 m ----|
+.ktr-recap__dimension {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 3px;
+	height: 14px;
+	margin-top: 8px;
+	border: solid var(--text-faint);
+	border-width: 0 1px;
+	font-size: var(--font-ui-small);
+	line-height: 1;
+	white-space: nowrap;
+
+	&::before,
+	&::after {
+		content: "";
+		flex: 1;
+		height: 1px;
+		background: var(--text-faint);
+	}
+	.is-own & {
+		border-color: var(--recap-color);
+
+		&::before,
+		&::after {
+			background: var(--recap-color);
+		}
+	}
+	// The value moves out to the right of the line.
+	.is-short & {
+		gap: 0;
+
+		span {
+			position: absolute;
+			left: calc(100% + 10px);
+		}
+	}
+}
+
+.ktr-recap__ruler {
+	height: 8px;
+	margin-top: 4px;
+	// Small ticks, with a taller one every fifth.
+	background:
+		repeating-linear-gradient(
+				to right,
+				var(--text-faint) 0 1px,
+				transparent 1px 10%
+			)
+			bottom / 100% 8px no-repeat,
+		repeating-linear-gradient(
+				to right,
+				var(--text-faint) 0 1px,
+				transparent 1px 2%
+			)
+			bottom / 100% 4px no-repeat;
+	border-right: 1px solid var(--text-faint);
+	opacity: 0.6;
+}
+
+// Notes
+
+.ktr-recap__notes ol {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ktr-recap__notes li {
+	margin: 0;
+
+	& + li {
+		border-top: 1px solid var(--background-modifier-border);
+	}
+}
+
+// Takes the place of the word count while pointing at the note.
+.ktr-recap__notes li {
+	position: relative;
+}
+
+.ktr-recap .ktr-recap__hide {
+	position: absolute;
+	top: 50%;
+	right: -4px;
+	width: 24px;
+	height: 24px;
+	padding: 4px;
+	opacity: 0;
+	transform: translateY(-50%);
+
+	&:focus-visible {
+		opacity: 1;
+	}
+}
+
+.ktr-recap li:hover > .ktr-recap__hide {
+	opacity: 1;
+}
+
+@media (hover: hover) {
+	.ktr-recap__notes li:has(.ktr-recap__hide):hover .ktr-recap__words,
+	.ktr-recap__notes
+		li:has(.ktr-recap__hide:focus-visible)
+		.ktr-recap__words {
+		opacity: 0;
+	}
+}
+
+// Without a pointer it is always there.
+@media (hover: none) {
+	.ktr-recap .ktr-recap__hide {
+		opacity: 1;
+	}
+	.ktr-recap__notes li:has(.ktr-recap__hide) .ktr-recap__note {
+		padding-right: 28px;
+	}
+}
+
+button.ktr-recap__note {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 12px;
+	width: 100%;
+	height: 36px;
+	padding: 0;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	font-size: inherit;
+	text-align: left;
+	cursor: pointer;
+
+	&:hover {
+		box-shadow: none;
+		background: transparent;
+
+		.ktr-recap__name {
+			color: var(--text-accent);
+		}
+	}
+	&:focus-visible {
+		box-shadow: inset 0 0 0 2px var(--background-modifier-border-focus);
+	}
+	&:disabled {
+		opacity: 1;
+		cursor: default;
+
+		.ktr-recap__name {
+			text-decoration: line-through;
+			color: var(--text-faint);
+		}
+	}
+}
+
+.ktr-recap__rank {
+	flex: none;
+	// As wide as "10", the longest one.
+	width: 2ch;
+	margin-right: -4px;
+	color: var(--text-muted);
+}
+
+.ktr-recap__name {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+
+	small {
+		margin-left: 8px;
+		color: var(--text-muted);
+	}
+}
+
+.ktr-recap__days,
+.ktr-recap__words {
+	flex: none;
+	color: var(--text-muted);
+	text-align: right;
+}
+
+.ktr-recap__words {
+	min-width: 7.5em;
+}
+
+// Overview: the total, and below it charts on the left and numbers and notes
+// on the right. The lines are borders and not gaps, because gaps of one pixel
+// can disappear between columns of fractional width. The month and day charts
+// take the height that is left, so that everything is visible at once.
+
+.ktr-recap__bento {
+	--tile-y: 16px;
+	--tile-x: 24px;
+	// Around numbers. Lines of text have some room above and below, so equal
+	// sides look equal with a little less there.
+	--number-pad: 16px;
+	--line: 1px solid var(--background-modifier-border);
+	display: grid;
+	flex: 1 0 auto;
+	grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+	grid-template-rows: auto minmax(0, 1fr);
+	overflow: clip;
+
+	.ktr-recap__chart {
+		height: 100%;
+	}
+	// The rows are lower here than on the card about days.
+	.week-day-label {
+		font-size: 9px;
+	}
+	.ktr-recap__columns {
+		min-height: 48px;
+	}
+}
+
+.ktr-recap__main {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-rows: auto repeat(2, minmax(0, 1fr));
+	border-right: var(--line);
+}
+
+.ktr-recap__side {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-rows: repeat(4, auto) minmax(0, 1fr);
+}
+
+.ktr-recap__tile {
+	position: relative;
+	min-width: 0;
+	padding: var(--tile-y) var(--tile-x);
+
+	&.is-by-day,
+	&.is-by-month {
+		grid-column: 1 / -1;
+		border-bottom: var(--line);
+	}
+	&.is-by-weekday {
+		border-right: var(--line);
+	}
+	&.is-by-month,
+	&.is-by-weekday,
+	&.is-by-hour {
+		padding-top: calc(var(--tile-y) + 10px);
+		padding-bottom: calc(var(--tile-y) + 6px);
+	}
+	&.is-number {
+		padding: calc(var(--number-pad) - 4px) var(--number-pad);
+		line-height: 1.25;
+		border-bottom: var(--line);
+
+		&:where(:nth-child(odd)) {
+			border-right: var(--line);
+		}
+		.ktr-recap__value {
+			font-size: var(--font-ui-medium);
+		}
+	}
+	&.is-top-notes {
+		display: flex;
+		flex-direction: column;
+		grid-column: 1 / -1;
+		padding: calc(var(--number-pad) - 4px) var(--number-pad);
+
+		.ktr-recap__chart-title {
+			margin-bottom: 0;
+		}
+		.ktr-recap__notes,
+		ol {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+		}
+		li {
+			display: flex;
+			flex: 1;
+			align-items: center;
+			min-height: 24px;
+			max-height: 44px;
+		}
+		.ktr-recap__note {
+			height: 24px;
+		}
+		// The column is titled, and the names need the room.
+		.ktr-recap__words {
+			min-width: 0;
+
+			span {
+				display: none;
+			}
+		}
+		.ktr-recap__days,
+		.ktr-recap__name small {
+			display: none;
+		}
+	}
+}
+
+// One line of text: the title, and next to it the vault and its words.
+.ktr-recap__hero {
+	display: flex;
+	grid-column: 1 / -1;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 4px 24px;
+	border-bottom: var(--line);
+
+	h2 {
+		margin: 0;
+		font-size: 20px;
+		font-weight: var(--font-semibold);
+		line-height: 1.3;
+		letter-spacing: -0.01em;
+	}
+}
+
+.ktr-recap__aside {
+	overflow: hidden;
+	max-width: 100%;
+	color: var(--text-muted);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+// Card to share. The exported image copies the positions, sizes and colors
+// from here. One --unit is one pixel of that image, which is 1080 wide.
+.ktr-recap__share {
+	position: absolute;
+	inset: 0;
+	container-type: inline-size;
+	overflow: hidden;
+}
+
+.ktr-recap__share-page {
+	--unit: calc(100cqw / 1080);
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	height: 100%;
+	padding: calc(64 * var(--unit));
+	line-height: 1.3;
+	white-space: nowrap;
+
+	header {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: calc(40 * var(--unit));
+		width: 100%;
+		font-size: calc(36 * var(--unit));
+	}
+	h2 {
+		margin: 0;
+		font-size: inherit;
+		font-weight: var(--font-semibold);
+		line-height: inherit;
+		letter-spacing: 0;
+	}
+	.is-name {
+		text-align: right;
+	}
+	.is-caption {
+		// Between the total and its label.
+		margin-top: calc(44 * var(--unit));
+		font-size: calc(48 * var(--unit));
+		font-weight: var(--font-medium);
+	}
+	.is-note {
+		margin-top: auto;
+		font-size: calc(34 * var(--unit));
+		color: var(--text-muted);
+	}
+}
+
+.ktr-recap__share-total {
+	margin-top: calc(56 * var(--unit));
+	// Long totals get smaller digits.
+	font-size: min(
+		calc(200 * var(--unit)),
+		calc(1800 / var(--characters) * var(--unit))
+	);
+	font-weight: var(--font-semibold);
+	line-height: 1;
+	letter-spacing: -0.03em;
+}
+
+.ktr-recap__share-field {
+	position: relative;
+	display: flex;
+	flex: none;
+	width: 100%;
+	// Columns and rows of dots.
+	aspect-ratio: 23 / 16;
+	margin-top: calc(44 * var(--unit));
+	color: var(--recap-color);
+}
+
+// The day under the pointer, in the gap above the total; not on the image.
+.ktr-recap__share-day {
+	position: absolute;
+	top: calc(100% + 14 * var(--unit));
+	left: 0;
+	font-size: var(--font-ui-smaller);
+	line-height: 1;
+	color: var(--text-muted);
+}
+
+.ktr-recap__share-input {
+	position: relative;
+	min-width: 0;
+	max-width: 100%;
+	// Says that the text can be changed; not on the image.
+	border-bottom: 1px dotted var(--text-faint);
+	cursor: text;
+
+	&:hover,
+	&:focus-within {
+		border-bottom: 1px solid var(--recap-color);
+	}
+	input[type="text"] {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: none;
+		box-shadow: none;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		text-align: inherit;
+
+		&::placeholder {
+			color: var(--text-faint);
+		}
+	}
+}
+
+// Invisible copy of the text, which gives the input its width.
+.ktr-recap__share-size {
+	display: block;
+	overflow: hidden;
+	// The caret needs a little room after the last letter.
+	padding-right: 2px;
+	visibility: hidden;
+	white-space: pre;
+}
+
+.ktr-recap__empty {
+	margin: auto;
+	color: var(--text-muted);
+}
+
+// Low windows: everything on the overview still fits.
+@media (max-width: 820px) {
+	.modal-container.ktr-recap-container .modal.ktr-recap-modal {
+		--wide-gap: 20px;
+	}
+}
+
+@media (max-height: 780px) {
+	.modal-container.ktr-recap-container .modal.ktr-recap-modal {
+		--frame-gap: 18px;
+		--pile-gap: 5px;
+	}
+	.ktr-recap__bento {
+		--tile-y: 11px;
+		--number-pad: 13px;
+	}
+}
+
+@media (hover: none) {
+	.ktr-recap__nav kbd {
+		display: none;
+	}
+}
+
+@media (max-width: 500px) {
+	// The cards cover most of the screen.
+	.modal-container.ktr-recap-container .modal.ktr-recap-modal {
+		--frame-gap: 20px;
+		--wide-side: 0px;
+		--narrow-side: 0px;
+		--recap-height: calc(
+			100dvh - 2 *
+				max(
+					var(--safe-area-inset-top, 0px),
+					var(--safe-area-inset-bottom, 0px),
+					var(--window-bar, 0px)
+				) - 16px - var(--looks-height)
+		);
+		margin-bottom: var(--looks-height);
+		width: calc(100vw - 16px);
+		max-width: none;
+		max-height: none;
+	}
+	// A narrow window on a computer has a title bar over its top.
+	body:not(.is-mobile) .ktr-recap-container {
+		--window-bar: 30px;
+	}
+	// The shape of a story, as large as fits.
+	.ktr-recap__sheet[data-card="share"] {
+		bottom: auto;
+		width: min(
+			100%,
+			(var(--recap-height) - 2 * (var(--controls) + var(--frame-gap))) *
+				0.5625
+		);
+		aspect-ratio: 9 / 16;
+	}
+	.ktr-recap__share-field {
+		aspect-ratio: 17 / 22;
+	}
+	// The year runs down the left side, with the numbers next to it.
+	.ktr-recap__visual:has(> .ktr-recap__heatmap) {
+		flex-direction: row;
+		gap: 16px;
+		container-type: size;
+		min-height: 520px;
+
+		.ktr-recap__heatmap {
+			// 53 weeks and the weekdays, with their gaps.
+			--heatmap-cell: calc((100cqh - 14px) / 53 - 2px);
+			flex: none;
+			margin: 0;
+		}
+		.ktr-recap__strip {
+			flex: 1;
+			grid-template-columns: minmax(0, 1fr);
+			align-content: center;
+			gap: 32px;
+			margin: 0;
+			border: none;
+
+			> div {
+				padding: 0 0 0 16px;
+				border: none;
+
+				&::before {
+					display: none;
+				}
+			}
+		}
+	}
+	.ktr-recap__visual .ktr-recap__chart {
+		flex-basis: 380px;
+
+		&:not(:only-child) {
+			flex-basis: 200px;
+		}
+	}
+	.ktr-recap__total {
+		font-size: 44px;
+	}
+	.ktr-recap__story h2 {
+		font-size: 24px;
+	}
+	.ktr-recap__nav .ktr-recap__exports {
+		gap: 14px;
+	}
+	.ktr-recap__layout {
+		padding-right: 16px;
+		padding-left: 16px;
+	}
+	.ktr-recap__bento {
+		--tile-x: 16px;
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-rows: none;
+	}
+	// Both halves share one grid: the heatmap with the numbers next to it,
+	// then the charts and the notes over the full width.
+	.ktr-recap__main,
+	.ktr-recap__side {
+		display: contents;
+	}
+	.ktr-recap__bento .ktr-recap__tile {
+		grid-column: 1 / -1;
+		border-right: none;
+		border-bottom: var(--line);
+
+		&.is-by-day {
+			grid-row: 2 / span 8;
+			grid-column: 1;
+			border-right: var(--line);
+		}
+		&.is-number {
+			display: flex;
+			flex-direction: column;
+			justify-content: center;
+			grid-column: 2;
+			border-right: none;
+		}
+		&.is-by-month {
+			grid-row: 10;
+		}
+		&.is-by-weekday {
+			grid-row: 11;
+		}
+		&.is-by-hour {
+			grid-row: 12;
+		}
+		&.is-top-notes {
+			grid-row: 13;
+			border-bottom: none;
+		}
+	}
+	.ktr-recap__bento .ktr-recap__columns {
+		min-height: 120px;
+	}
+	.ktr-recap__strip {
+		margin: auto (-$inset) -24px -16px;
+
+		> div {
+			padding: 12px 8px 12px 16px;
+		}
+	}
+	.ktr-recap__value {
+		font-size: var(--font-ui-medium);
+	}
+	.ktr-recap__strip .ktr-recap__detail {
+		white-space: normal;
+	}
+	.ktr-recap__days,
+	.ktr-recap__name small,
+	.is-months .ktr-recap__column:nth-child(even) .ktr-recap__axis {
+		visibility: hidden;
+	}
+	.ktr-recap__days,
+	.ktr-recap__name small {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ktr-recap__looks {
+		transition: none;
+	}
+	.ktr-recap__sheet,
+	.ktr-recap__sheet.is-ahead,
+	.ktr-recap__sheet::after,
+	.ktr-recap__story > *,
+	.ktr-recap__visual > *,
+	.ktr-recap__strip > *,
+	.ktr-recap__tile > *,
+	.ktr-recap__bar {
+		transition: none;
+	}
+	.ktr-recap__nav .ktr-recap__exports,
+	.ktr-recap-container .modal-bg {
+		animation: none;
+	}
+}

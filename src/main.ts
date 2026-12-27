@@ -40,8 +40,14 @@ import { JsonWriter } from "@/core/jsonWriter";
 import { isRestorableBackup, sortBackupPaths } from "@/core/backupRestore";
 import { RestoreBackupModal } from "@/ui/modals/RestoreBackupModal";
 import { DeleteTodayModal } from "@/ui/modals/DeleteTodayModal";
+import { getWholeVaultCount } from "@/db/queries";
+import { Unit } from "@/defs/types";
 import { YearRecapModal } from "@/ui/modals/YearRecapModal";
-import { computeYearRecap } from "@/core/yearRecap";
+import {
+	computeYearRecap,
+	previousYearWords,
+	type RecapView,
+} from "@/core/yearRecap";
 import { needsPreMigrationBackup, snapshotLoadedData } from "@/core/startupBackup";
 import { updateStreakDays } from "@/core/streak";
 import { planBackupPrune } from "@/core/backups";
@@ -352,18 +358,62 @@ export default class KeepTheRhythm extends Plugin {
 		return true;
 	}
 
+	/** Computes the recap of any year, with the year before to compare. */
+	private async loadYearRecap(year: number): Promise<RecapView> {
+		await events.flushNow();
+		const currentYear = Number(state.today.slice(0, 4));
+		const table = getDB().dailyActivity;
+		const [oldest, rows, previousRows] = await Promise.all([
+			table.orderBy("date").first(),
+			table
+				.where("date")
+				.between(`${year}-01-01`, `${year}-12-31`, true, true)
+				.toArray(),
+			table
+				.where("date")
+				.between(`${year - 1}-01-01`, `${year - 1}-12-31`, true, true)
+				.toArray(),
+		]);
+		const isCurrentYear = year >= currentYear;
+		return {
+			recap: computeYearRecap(
+				rows,
+				year,
+				this.data.stats?.daysWithCompletedGoal,
+			),
+			previousWords: previousYearWords(
+				previousRows,
+				oldest?.date,
+				year,
+				isCurrentYear ? state.today.slice(5) : "12-31",
+			),
+			firstYear: Math.min(
+				Number(oldest?.date.slice(0, 4) ?? currentYear),
+				currentYear,
+			),
+			isCurrentYear,
+		};
+	}
+
 	/** Shows a recap of the current (plugin) year's writing stats and
-	 * returns it (the return value makes the flow testable in E2E,
-	 * where modal DOM is not observable). */
+	 * returns it (the return value makes the flow testable in E2E). */
 	public async showYearRecap() {
-		const year = Number(state.today.slice(0, 4));
-		const rows = await getDB()
-			.dailyActivity.where("date")
-			.between(`${year}-01-01`, `${year}-12-31`)
-			.toArray();
-		const recap = computeYearRecap(rows, year);
-		new YearRecapModal(this.app, recap).open();
-		return recap;
+		const view = await this.loadYearRecap(Number(state.today.slice(0, 4)));
+		new YearRecapModal(
+			this.app,
+			view,
+			this.data.settings.heatmapConfig,
+			(year) => this.loadYearRecap(year),
+			async () => ({
+				notes: this.app.vault.getMarkdownFiles().length,
+				words: await getWholeVaultCount(
+					Unit.WORD,
+					this.app.vault,
+					this.data.settings.enabledLanguages,
+				),
+			}),
+		).open();
+		return view.recap;
 	}
 
 	/** Removes every entry recorded today. Notes are not touched. */

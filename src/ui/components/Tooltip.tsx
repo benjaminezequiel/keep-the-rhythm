@@ -1,5 +1,11 @@
 import * as RadixTooltip from "@radix-ui/react-tooltip";
-import React from "react";
+import React, { createContext, useContext } from "react";
+
+/** Where tooltips are added. Set it for content that can open in another
+ * Obsidian window; by default they go to the main window. */
+export const TooltipContainer = createContext<HTMLElement | undefined>(
+	undefined,
+);
 
 interface TooltipProps {
 	content: React.ReactNode;
@@ -9,7 +15,7 @@ interface TooltipProps {
 export const Tooltip = ({ content, children }: TooltipProps) => (
 	<RadixTooltip.Root>
 		<RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
-		<RadixTooltip.Portal>
+		<RadixTooltip.Portal container={useContext(TooltipContainer)}>
 			<RadixTooltip.Content
 				className="tooltip-content"
 				side="bottom"

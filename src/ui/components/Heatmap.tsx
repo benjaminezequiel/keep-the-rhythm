@@ -21,6 +21,11 @@ interface HeatmapProps {
 	isCodeBlock?: boolean;
 	/** When set, cell clicks report the date instead of opening the note. */
 	onCellClick?: (date: string) => void;
+	/** Values per date, when the caller already has them. Skips the query,
+	 * so the heatmap is complete on its first render. */
+	data?: Record<string, number>;
+	/** Draws weeks as rows, from top to bottom, for narrow places. */
+	vertical?: boolean;
 }
 
 /** Fetches and aggregates the activities for the visible cell range. */
@@ -103,6 +108,8 @@ export const Heatmap = ({
 	query,
 	isCodeBlock,
 	onCellClick,
+	data,
+	vertical = false,
 }: HeatmapProps) => {
 	const [unit, setUnit] = useState<Unit>(preferredUnit);
 	const [hoveredMonth, setHoveredMonth] = useState<number | null>(null);
@@ -158,10 +165,23 @@ export const Heatmap = ({
 	const minDateStr = cells[0]?.dateStr;
 	const maxDateStr = cells[cells.length - 1]?.dateStr;
 
-	const heatmapData = useLiveQuery(
-		() => fetchHeatmapActivities(query, minDateStr, maxDateStr, unit),
-		[unit, weeksToShow, baseDate, query, minDateStr, maxDateStr, todayKey],
+	const queriedData = useLiveQuery(
+		() =>
+			data
+				? undefined
+				: fetchHeatmapActivities(query, minDateStr, maxDateStr, unit),
+		[
+			unit,
+			weeksToShow,
+			baseDate,
+			query,
+			minDateStr,
+			maxDateStr,
+			todayKey,
+			data,
+		],
 	);
+	const heatmapData = data ?? queriedData;
 
 	// Must stay above the loading early return below: hooks after a
 	// conditional return change the hook count between renders and
@@ -205,12 +225,60 @@ export const Heatmap = ({
 		return monthIndex;
 	};
 
+	const renderCell = (c: (typeof cells)[number]) => {
+		const count = heatmapData[c.dateStr] ?? 0;
+		return (
+			<HeatmapCell
+				key={c.dateStr}
+				count={count}
+				unit={unit}
+				dimmed={
+					(hoveredMonth !== null &&
+						getMonthForWeek(c.week) !== hoveredMonth) ||
+					(hoveredWeekday !== null && c.day !== hoveredWeekday)
+				}
+				date={c.dateStr}
+				onCellClick={onCellClick}
+				squared={!heatmapConfig.roundCells}
+				intensity={getCellIntensityLevel(count, heatmapConfig)}
+				mode={heatmapConfig.intensityMode}
+			/>
+		);
+	};
+
+	const renderVertical = () => (
+		<div className="heatmap-vertical">
+			{!heatmapConfig.hideWeekdayLabels && (
+				<div className="heatmap-vertical-row">
+					<div className="month-label" />
+					{weekdaysNames.map((_, day) => (
+						<div key={day} className="week-day-label">
+							{weekdaysNames[(labelOffset + day) % 7][0]}
+						</div>
+					))}
+				</div>
+			)}
+			{Array.from({ length: weeksToShow }, (_, week) => (
+				<div key={week} className="heatmap-vertical-row">
+					<div className="month-label">
+						{
+							monthLabels.find((label) => label.week === week)
+								?.month
+						}
+					</div>
+					{cells.slice(week * 7, week * 7 + 7).map(renderCell)}
+				</div>
+			))}
+		</div>
+	);
+
 	const wrapperClasses = `
 		heatmap-wrapper 
 		${heatmapConfig.hideWeekdayLabels ? "hide-weekday-labels" : ""}
 		${heatmapConfig.hideMonthLabels ? "hide-month-labels" : ""}
 		${heatmapConfig.alignLeft ? "align-left" : ""}
 		${isCodeBlock ? "is-code-block-heatmap" : ""}
+		${vertical ? "is-vertical" : ""}
 	`;
 
 	return (
@@ -237,103 +305,91 @@ export const Heatmap = ({
 						/>
 					</Tooltip>
 					<div className={wrapperClasses}>
-						{!heatmapConfig.hideWeekdayLabels && (
-							<div className="week-day-labels">
-								{weekdaysNames.map((_, dayIndex) => (
-									<div
-										key={dayIndex}
-										className="week-day-label"
-										onMouseEnter={() =>
-											setHoveredWeekday(dayIndex)
-										}
-										onMouseLeave={() =>
-											setHoveredWeekday(null)
-										}
-									>
-										{weekdaysNames[(labelOffset + dayIndex) % 7]}
-									</div>
-								))}
-							</div>
-						)}
-						<div className="heatmap-content">
-							{!heatmapConfig.hideMonthLabels && (
-								<div
-									className="month-labels"
-									style={{
-										gridTemplateColumns: `repeat(${weeksToShow}, 10px)`,
-									}}
-								>
-									{monthLabels.map(
-										({ month, week }, monthIndex) => (
+						{vertical ? (
+							renderVertical()
+						) : (
+							<>
+								{!heatmapConfig.hideWeekdayLabels && (
+									<div className="week-day-labels">
+										{weekdaysNames.map((_, dayIndex) => (
 											<div
-												key={`${month}-${week}`}
-												className="month-label"
-												style={{ gridColumn: week }}
+												key={dayIndex}
+												className="week-day-label"
 												onMouseEnter={() =>
-													setHoveredMonth(monthIndex)
+													setHoveredWeekday(dayIndex)
 												}
 												onMouseLeave={() =>
-													setHoveredMonth(null)
+													setHoveredWeekday(null)
 												}
 											>
-												{month}
+												{
+													weekdaysNames[
+														(labelOffset +
+															dayIndex) %
+															7
+													]
+												}
 											</div>
-										),
-									)}
-								</div>
-							)}
-							<div className="heatmap-new-grid">
-								{Array(weeksToShow)
-									.fill(null)
-									.map((_, weekIndex) => (
+										))}
+									</div>
+								)}
+								<div className="heatmap-content">
+									{!heatmapConfig.hideMonthLabels && (
 										<div
-											key={weekIndex}
-											className="heatmap-column"
+											className="month-labels"
+											style={{
+												gridTemplateColumns: `repeat(${weeksToShow}, 10px)`,
+											}}
 										>
-											{cells
-												.filter(
-													(c) => c.week === weekIndex,
-												)
-												.map((c) => {
-													const count =
-														heatmapData[c.dateStr] ??
-														0;
-													return (
-														<HeatmapCell
-															key={c.dateStr}
-															count={count}
-															unit={unit}
-															dimmed={
-																(hoveredMonth !==
-																	null &&
-																	getMonthForWeek(
-																		weekIndex,
-																	) !==
-																		hoveredMonth) ||
-																(hoveredWeekday !==
-																	null &&
-																	c.day !==
-																		hoveredWeekday)
-															}
-															date={c.dateStr}
-															onCellClick={onCellClick}
-															squared={
-																!heatmapConfig.roundCells
-															}
-															intensity={getCellIntensityLevel(
-																count,
-																heatmapConfig,
-															)}
-															mode={
-																heatmapConfig.intensityMode
-															}
-														/>
-													);
-												})}
+											{monthLabels.map(
+												(
+													{ month, week },
+													monthIndex,
+												) => (
+													<div
+														key={`${month}-${week}`}
+														className="month-label"
+														style={{
+															gridColumn: week,
+														}}
+														onMouseEnter={() =>
+															setHoveredMonth(
+																monthIndex,
+															)
+														}
+														onMouseLeave={() =>
+															setHoveredMonth(
+																null,
+															)
+														}
+													>
+														{month}
+													</div>
+												),
+											)}
 										</div>
-									))}
-							</div>
-						</div>
+									)}
+									<div className="heatmap-new-grid">
+										{Array(weeksToShow)
+											.fill(null)
+											.map((_, weekIndex) => (
+												<div
+													key={weekIndex}
+													className="heatmap-column"
+												>
+													{cells
+														.filter(
+															(c) =>
+																c.week ===
+																weekIndex,
+														)
+														.map(renderCell)}
+												</div>
+											))}
+									</div>
+								</div>
+							</>
+						)}
 					</div>
 				</div>
 			)}
@@ -341,7 +397,7 @@ export const Heatmap = ({
 	);
 };
 
-const getCellIntensityLevel = (
+export const getCellIntensityLevel = (
 	count: number,
 	heatmapConfig: HeatmapConfig,
 ): number => {

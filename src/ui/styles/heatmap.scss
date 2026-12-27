@@ -363,3 +363,48 @@
 	flex-direction: column;
 	gap: 2px;
 }
+
+// Weeks as rows. Set --heatmap-cell to change the size of the cells.
+.heatmap-vertical {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.heatmap-vertical-row {
+	display: grid;
+	grid-template-columns: 24px repeat(7, var(--heatmap-cell, 10px));
+	align-items: center;
+	gap: 2px;
+
+	.heatmap-square {
+		width: 100%;
+		height: auto;
+		aspect-ratio: 1;
+	}
+	.month-label,
+	.week-day-label {
+		position: static;
+		display: block;
+		height: auto;
+		font-size: 10px;
+		line-height: 1;
+		white-space: nowrap;
+	}
+	.month-label {
+		// Must not make the rows with a label higher than the others.
+		margin: -2px 0;
+	}
+	.week-day-label {
+		margin-bottom: 2px;
+		text-align: center;
+	}
+}
+
+.hide-month-labels .heatmap-vertical-row {
+	grid-template-columns: repeat(7, var(--heatmap-cell, 10px));
+
+	.month-label {
+		display: none;
+	}
+}

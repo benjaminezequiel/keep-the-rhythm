@@ -26,12 +26,12 @@ outside them is maintained by hand and preserved on regeneration.
 │   ├── backups.spec.ts
 │   ├── canvas.spec.ts
 │   ├── codeblocks.spec.ts
+│   ├── existingNotes.spec.ts
 │   ├── externalData.spec.ts
 │   ├── global-setup.ts
 │   ├── harness.ts
 │   ├── playwright.config.ts
 │   ├── quitCrash.spec.ts
-│   ├── README.md
 │   ├── renameDelete.spec.ts
 │   ├── restore.spec.ts
 │   ├── sidebar.spec.ts
@@ -44,6 +44,7 @@ outside them is maintained by hand and preserved on regeneration.
 ├── scripts — Build/release tooling (version-bump, atlas generator)
 │   ├── atlas
 │   │   └── generate_atlas.mjs
+│   ├── mock-data.mjs
 │   └── version-bump.js
 ├── site — Jekyll documentation site (do not edit for plugin work)
 │   ├── _includes
@@ -75,6 +76,7 @@ outside them is maintained by hand and preserved on regeneration.
 │   │   ├── jsonWriter.ts
 │   │   ├── pathExclusion.ts
 │   │   ├── pluginState.ts
+│   │   ├── recapEstimates.ts
 │   │   ├── startupBackup.ts
 │   │   ├── streak.ts
 │   │   ├── syncMerge.ts
@@ -103,6 +105,7 @@ outside them is maintained by hand and preserved on regeneration.
 │   │   ├── devUtils.ts
 │   │   ├── logger.ts
 │   │   ├── migrateData.ts
+│   │   ├── mockActivity.ts
 │   │   ├── useModiferKey.tsx
 │   │   ├── utils.ts
 │   │   ├── vaultKey.ts
@@ -123,10 +126,13 @@ outside them is maintained by hand and preserved on regeneration.
 │   ├── heatmapRange.test.ts
 │   ├── initDatabase.test.ts
 │   ├── jsonWriter.test.ts
+│   ├── liquid.test.ts
 │   ├── manualDeltaRace.test.ts
 │   ├── manualEntry.test.ts
+│   ├── mockActivity.test.ts
 │   ├── pastRangeCache.test.ts
 │   ├── pendingFlush.test.ts
+│   ├── recapEstimates.test.ts
 │   ├── settings.test.ts
 │   ├── setup.ts
 │   ├── slotMenu.test.ts
@@ -159,7 +165,6 @@ outside them is maintained by hand and preserved on regeneration.
 ├── package-lock.json
 ├── package.json
 ├── README.md
-├── RELEASE_NOTES.md
 ├── tsconfig.json
 └── versions.json
 ```
@@ -170,38 +175,38 @@ outside them is maintained by hand and preserved on regeneration.
 
 ## File Stats (auto-generated)
 
-Tracked files: 152
+Tracked files: 171
 
 | Top-level | Files |
 |---|---|
-| `src` | 58 |
-| `test` | 34 |
+| `src` | 74 |
+| `test` | 37 |
 | `e2e` | 17 |
 | `docs` | 12 |
 | `site` | 12 |
+| `scripts` | 3 |
 | `.github` | 2 |
-| `scripts` | 2 |
 | `.gitignore` | 1 |
 | `.prettierrc` | 1 |
 | `AGENTS.md` | 1 |
 | `LICENCE` | 1 |
 | `README.md` | 1 |
-| `RELEASE_NOTES.md` | 1 |
 | `esbuild.config.js` | 1 |
 | `eslint.config.mts` | 1 |
+| `global.d.ts` | 1 |
 
 | Extension | Files |
 |---|---|
-| `.ts` | 92 |
-| `.md` | 21 |
-| `.tsx` | 10 |
-| `.scss` | 7 |
+| `.ts` | 104 |
+| `.md` | 19 |
+| `.tsx` | 17 |
+| `.scss` | 8 |
 | `.json` | 5 |
 | `.yml` | 3 |
 | `(none)` | 3 |
 | `.js` | 3 |
 | `.png` | 2 |
-| `.gitignore` | 1 |
+| `.mjs` | 2 |
 
 <!-- AUTO:END -->
 

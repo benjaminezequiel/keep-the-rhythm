@@ -13,6 +13,7 @@
 		"lint:fix": "eslint . --fix",
 		"check": "tsc --noEmit --skipLibCheck && eslint .",
 		"lint:obsidian": "npx eslint . -f unix | grep obsidianmd ; echo \"exit: $?\"",
+		"mock-data": "node scripts/mock-data.mjs",
 		"atlas:generate": "node scripts/atlas/generate_atlas.mjs --write",
 		"atlas:check": "node scripts/atlas/generate_atlas.mjs --check"
 	},
