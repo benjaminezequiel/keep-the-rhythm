@@ -36,4 +36,5 @@ data.json
 test/benchmark-results.txt
 
 test-results/
+.env
 data.before-mock-*.json
